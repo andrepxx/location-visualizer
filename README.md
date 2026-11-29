@@ -313,6 +313,85 @@ The key stored in `client-private.pem` must be an RSA key in either `PKCS#1` or 
 
 The key must **not** be encrypted.
 
+## Integration with systemd
+
+We provide the following template for *systemd* interation.
+
+Store this under `/etc/systemd/system/locviz.service`.
+
+```
+[Unit]
+Description = location-visualizer Server
+After = network-online.target
+Wants = network-online.target
+
+[Service]
+Type = simple
+User = <<<CHOSEN USER>>>
+Group = <<<CHOSEN GROUP>>>
+WorkingDirectory = <<<PATH TO LOCATION VISUALIZER INSTALLATION>>>
+ExecStart = <<<PATH TO LOCVIZ EXECUTABLE>>>
+Restart = always
+RestartSec = 5
+
+# --- Hardening ---
+NoNewPrivileges = true
+CapabilityBoundingSet =
+RestrictSUIDSGID = true
+MemoryDenyWriteExecute = true
+RestrictAddressFamilies = AF_INET AF_INET6 AF_UNIX
+RemoveIPC = true
+SystemCallFilter = @system-service
+SystemCallArchitectures = native
+RestrictNamespaces = true
+
+# --- File system and kernel sandboxing ---
+ProtectSystem = strict
+ProtectProc = invisible
+ProcSubset = pid
+ProtectHome = read-only
+ReadWritePaths = <<<PATH TO "data/" DIRECTORY>>>
+PrivateTmp = true
+PrivateDevices = true
+ProtectClock = true
+ProtectKernelLogs = true
+ProtectKernelModules = true
+ProtectKernelTunables = true
+ProtectControlGroups = true
+ProtectHostname = true
+
+[Install]
+WantedBy = multi-user.target
+```
+
+Then load the configuration.
+
+```bash
+systemctl daemon-reload
+```
+
+Start the service.
+
+```bash
+systemctl start locviz.service
+```
+
+And configure it to start at boot.
+
+```bash
+systemctl enable locviz.service
+```
+
+Command overview:
+
+- To start the service: `systemctl start locviz.service`
+- To restart the service: `systemctl restart locviz.service`
+- To stop the service: `systemctl stop locviz.service`
+- To enable start at boot: `systemctl enable locviz.service`
+- To disable start at boot: `systemctl disable locviz.service`
+- To check its status: `systemctl status locviz.service`
+- To view logs: `journalctl -u locviz.service`
+
 ## Q and A
 
 Please refer to our extensive [Q and A section](doc/q-and-a.md), which covers more questions about *location-visualizer*, its history, developer, governance, data formats, etc.
