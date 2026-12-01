@@ -337,6 +337,16 @@
 	width: 5px;
 }
 
+.opener::before
+{
+	bottom: -20px;
+	content: "";
+	left: -15px;
+	position: absolute;
+	right: 0px;
+	top: -20px;
+}
+
 .opener:hover
 {
 	border-color: #ffffff;
