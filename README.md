@@ -10,6 +10,22 @@ In addition to processing existing datasets, *location-visualizer* supports stre
 
 The application supports multiple users with fine-grained permissions and challenge-response authentication using passwords and / or public-key cryptography.
 
+## Screenshots
+
+![Screenshot Linux desktop](doc/screenshots/screenshot-linux-map-with-sidebar-thumb.png)
+
+[View original size](doc/screenshots/screenshot-linux-map-with-sidebar.png)
+
+Screenshot of *location-visualizer* running on a Linux desktop computer displaying visits to the Sydney harbor area
+
+![Screenshot Android survey](doc/screenshots/screenshot-android-survey.png)
+
+Screenshot of *location-visualizer* client running on an Android device during a survey in Berlin-Weißensee displaying live sensor position and measured data points
+
+![Screenshot Linux server](doc/screenshots/screenshot-linux-systemd.png)
+
+Screenshot of `systemctl status` command showing an instance of *location-visualizer* running as a service on a Linux server
+
 ## Building the software
 
 To download and build the software from source for your system, run the following commands in a shell.
