@@ -18,7 +18,7 @@ Most calls can be done via GET or POST method and with either "application/x-www
 
 ## Password-based authentication protocol
 
-*location-visualizer* is designed to use **strong, challenge-response based authentication** and a client will have to get past this authentication before it is authorized to access any data. The password-bsaed variant of this authentication scheme is described here.
+*location-visualizer* is designed to use **strong, challenge-response based authentication** and a client will have to get past this authentication before it is authorized to access any data. The password-based variant of this authentication scheme is described here.
 
 (**Note:** A token-based authentication method for use by third-party applications is also available for submission of coordinate data. Please see the section below for more details.)
 
@@ -37,7 +37,7 @@ The response will be an "application/json", which looks like this:
 }
 ```
 
-The reason will be different from "" if success == false and will contain a natural-language explanation of what went wrong.
+The reason will be different from "" if `Success == false` and will contain a natural-language explanation of what went wrong.
 
 Server-side implementation detail: When multiple clients perform an `auth-request` for the same user, they will (usually) all obtain the same challenge. This prevents a denial-of-service scenario. If they were to obtain distinct challenges, then one of the following would have to be true.
 
@@ -109,7 +109,7 @@ The response will be the same as in case of the password-based authentication.
 
 ## Uploading coordinate data
 
-You can use an authenticated session to upload coordiante data to the server.
+You can use an authenticated session to upload coordinate data to the server.
 
 To do so, you currently **have** to use "multipart/form-data" encoding.
 
@@ -147,6 +147,6 @@ The device token must be transmitted in hexadecimal encoding.
 
 The timestamp must be in the format described by *RFC 3339* and has millisecond precision.
 
-Latitude and longitude values must be in decimal representation, using '.' as the decimal separator. Latitudes on the northern hemisphere (north of the equator) are considered "positive", while latitudes on the southern hemisphere (south of the equator) are considered "negative". Longitures east of the zero meridian are considered "positive", while longitudes west of the zero meridian are considered "negative". Negative values are prefixed by unary minus (`-`), while positive values have no prefix. A zero latitude or longitude is, by convention, considered "positive".
+Latitude and longitude values must be in decimal representation, using '.' as the decimal separator. Latitudes on the northern hemisphere (north of the equator) are considered "positive", while latitudes on the southern hemisphere (south of the equator) are considered "negative". Longitudes east of the zero meridian are considered "positive", while longitudes west of the zero meridian are considered "negative". Negative values are prefixed by unary minus (`-`), while positive values have no prefix. A zero latitude or longitude is, by convention, considered "positive".
 
 Latitudes and longitudes are stored with a resolution of $ 10^{-7} $ degrees. Values with less than seven digits after the decimal separator are filled up with zeros after their last digit. Values with more than seven digits after the decimal separator are truncated (**not** rounded) to a precision of seven digits after the decimal separator. To achieve optimal precision when submitting data to *location-visualizer*, consider rounding sensor data and storing the result in a fixed-point representation on your sensor platform.

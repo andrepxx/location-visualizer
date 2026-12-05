@@ -46,7 +46,7 @@ So there were lots of reasons for me to develop *location-visualizer* and my hop
 
 **Q:** Is there support for "raw" and / or "semantic" location data in *location-visualizer*?
 
-**A:** So far, there is only support for "raw" location data. After Google removed Timeline from the cloud, there is basically no "semantic" location information anymore and we do not want to use third-party geolocation services for reasons of privacy, but also independance. "Semantic" location is also known to be particularly unreliable, especially as the underlying map changes over time. To do it correctly, one would have to resolve each "semantic" location entry against the state of the map exactly at that time when it was captured / created.
+**A:** So far, there is only support for "raw" location data. After Google removed Timeline from the cloud, there is basically no "semantic" location information anymore and we do not want to use third-party geolocation services for reasons of privacy, but also independence. "Semantic" location is also known to be particularly unreliable, especially as the underlying map changes over time. To do it correctly, one would have to resolve each "semantic" location entry against the state of the map exactly at that time when it was captured / created.
 
 **Q:** What file formats does *location-visualizer* support?
 
@@ -84,7 +84,7 @@ Latitudes always have the letters `'N'` or `'S'`, for "north" and "south" (relat
 
 When exporting files in *GPS Exchange* (GPX) format, *location-visualizer* will generate, under the GPX document root element (`gpx`) a single track (`trk`) containing a single track segment (`trkseg`) containing all track points (`trkpt`).
 
-Each track point (`trkpt`) will have its mandatory latitude (`lat`) and longutide (`lon`) attributes set and contain a single timestamp (`time`) element node, which in turn contains a text node which consists of a timestamp in the format described by *RFC 3339*.
+Each track point (`trkpt`) will have its mandatory latitude (`lat`) and longitude (`lon`) attributes set and contain a single timestamp (`time`) element node, which in turn contains a text node which consists of a timestamp in the format described by *RFC 3339*.
 
 **Q:** What is the *Records JSON* format?
 

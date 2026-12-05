@@ -52,7 +52,7 @@ The records in an *OpenGeoDB* file start at offset $` 10 + (14 \cdot n) `$ for t
 | 6 | 4 | Latitude in units of $` 10^{-7 \circ} `$ | 32 bit signed integer |
 | 10 | 4 | Longitude in units of $` 10^{-7 \circ} `$ | 32 bit signed integer |
 
-(Offsets are relative to the begin of the respective record.)
+(Offsets are relative to the beginning of the respective record.)
 
 Latitudes on the northern hemisphere are considered "positive", while latitudes on the southern hemisphere are considered "negative".
 
@@ -60,7 +60,7 @@ Longitudes east of the zero meridian are considered "positive", while longitudes
 
 ### Comma-separated values / RFC 4180 (\*.csv)
 
-Files in *comma separated values* (CSV) file format are text files making use of the *UTF-8* character encoding and Unix line endings (`\n`). Individual records within the files are stored in rows separated by line breaks (`\n`), while individual attributes of each record are stored in fields seprarated by commas (`,`). Individual fields may be enclosed in a pair of quote (`"`) characters and may then include further quotes (which have to be doubled to "escape" them), line breaks, commas, etc. Refer to *RFC 4180* for more information about the CSV format in general.
+Files in *comma separated values* (CSV) file format are text files making use of the *UTF-8* character encoding and Unix line endings (`\n`). Individual records within the files are stored in rows separated by line breaks (`\n`), while individual attributes of each record are stored in fields separated by commas (`,`). Individual fields may be enclosed in a pair of quote (`"`) characters and may then include further quotes (which have to be doubled to "escape" them), line breaks, commas, etc. Refer to *RFC 4180* for more information about the CSV format in general.
 
 This section is about the use of the CSV file format for storing and exchanging **coordinate data** between *location-visualizer* and other applications and / or devices. *location-visualizer* also makes use of the CSV file format to exchange activity data. The data format used for this purpose is described in a later section in this document.
 
@@ -95,7 +95,7 @@ When importing files in *GPS Exchange* (GPX) format, *location-visualizer* will 
 
 When exporting files in *GPS Exchange* (GPX) format, *location-visualizer* will generate, under the GPX document root element (`gpx`) a single track (`trk`) containing a single track segment (`trkseg`) containing all track points (`trkpt`).
 
-Each track point (`trkpt`) will have its mandatory latitude (`lat`) and longutide (`lon`) attributes set and contain a single timestamp (`time`) element node, which in turn contains a text node which consists of a timestamp in the format described by *RFC 3339*.
+Each track point (`trkpt`) will have its mandatory latitude (`lat`) and longitude (`lon`) attributes set and contain a single timestamp (`time`) element node, which in turn contains a text node which consists of a timestamp in the format described by *RFC 3339*.
 
 The overall document structure is therefore like this.
 
@@ -183,6 +183,6 @@ Each record in the CSV file describes what we call an **activity group** and has
 
 The timestamp describing the beginning of an activity group is in the format described by *RFC 3339* and has millisecond precision. Activity groups are considered consecutive and without gaps. They subdivide the entire timeline (of GPS data) into segments. Therefore, they don't have an explicit "end" timestamp. Rather, each activity group is considered to end when the subsequent activity group begins. The last activity group is implicitly (and rather arbitrarily) considered to end 24 hours after it began.
 
-An activity group is therefore basically a section of time (in which activities are performed). For me personally, each **day** is an activity group. It's not necessarily 24 hours, since there might be time zone changes - for example when I travel or due to daylight saving changes. However, the concept of activity groups itself is flexible and you can basically define an activity group to be whatever timespan you want. For example, when you run a marathon on a certain day, you could easily define the time before the run, the actual running time, and the time after the run, as seperate activity groups.
+An activity group is therefore basically a section of time (in which activities are performed). For me personally, each **day** is an activity group. It's not necessarily 24 hours, since there might be time zone changes - for example when I travel or due to daylight saving changes. However, the concept of activity groups itself is flexible and you can basically define an activity group to be whatever timespan you want. For example, when you run a marathon on a certain day, you could easily define the time before the run, the actual running time, and the time after the run, as separate activity groups.
 
 The "other" activity serves to capture the energy consumption you have during the time within each activity group that you spend neither running or cycling. (For example, you could be eating or sleeping or dancing or driving.)
