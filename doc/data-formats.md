@@ -149,7 +149,7 @@ The overall document structure is therefore like this.
    "locations": [
       {
          "timestamp": "2024-03-31T17:05:10.125Z",
-         "timestampMs": "1711897510125",
+         "timestampMs": "1711904710125",
          "latitudeE7": 525186111,
          "longitudeE7": 134083333
       },
@@ -164,7 +164,7 @@ The following section describes the data format *location-visualizer* supports t
 
 ### Comma-separated values / RFC 4180 (\*.csv)
 
-Files in *comma separated values* (CSV) file format are text files making use of the *UTF-8* character encoding and Unix line endings (`\n`). Individual records within the files are stored in rows separated by line breaks (`\n`), while individual attributes of each record are stored in fields seprarated by commas (`,`). Individual fields may be enclosed in a pair of quote (`"`) characters and may then include further quotes (which have to be doubled to "escape" them), line breaks, commas, etc. Refer to *RFC 4180* for more information about the CSV format in general.
+Files in *comma separated values* (CSV) file format are text files making use of the *UTF-8* character encoding and Unix line endings (`\n`). Individual records within the files are stored in rows separated by line breaks (`\n`), while individual attributes of each record are stored in fields separated by commas (`,`). Individual fields may be enclosed in a pair of quote (`"`) characters and may then include further quotes (which have to be doubled to "escape" them), line breaks, commas, etc. Refer to *RFC 4180* for more information about the CSV format in general.
 
 This section is about the use of the CSV file format for storing and exchanging **activity data** between *location-visualizer* and other applications and / or devices. *location-visualizer* also makes use of the CSV file format to exchange coordinate data. The data format used for this purpose is described in a previous section in this document.
 

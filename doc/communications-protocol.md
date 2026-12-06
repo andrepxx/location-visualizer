@@ -12,7 +12,7 @@ As a sidenote: Please don't pay too much attention to the term *CGI* appearing a
 
 As long as *location-visualizer* runs with its default configuration, you can only talk to the server via TLS (HTTPS), by default on port 8443. It also has a non-TLS (HTTP) port open, by default port 8080, but all it will do is redirect your client to the TLS part.
 
-There is a configuration option called *TLSDisabled* in `config/config.json`, which I added since some people had very specific use cases, like operating *location-visualizer* behind a reverse proxy. However, it'd **strongly** advise **against** it for general use. The "official" CLI client also communicates exclusively via TLS and does **not** support "plain" HTTP.
+There is a configuration option called *TLSDisabled* in `config/config.json`, which I added since some people had very specific use cases, like operating *location-visualizer* behind a reverse proxy. However, I'd **strongly** advise **against** it for general use. The "official" CLI client also communicates exclusively via TLS and does **not** support "plain" HTTP.
 
 Most calls can be done via GET or POST method and with either "application/x-www-form-urlencoded" or "multipart/form-data" encoding, but the convention is (and the "official" client does it this way) to always use POST, use "multipart/form-data" when submitting files (no other choice) and use "application/x-www-form-urlencoded" otherwise.
 
