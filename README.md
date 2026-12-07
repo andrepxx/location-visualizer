@@ -43,10 +43,14 @@ This will create an RSA key pair for the TLS connection between the user-interfa
 Default paths or file storage locations:
 
 - Configuration data: `config/config.json`
+- TLS keys: `keys/private.pem` and `keys/public.pem`
+- Web ressources / scripts (*): `webroot/`
 - User account data: `data/userdb.json`
 - Location data: `data/locations.geodb`
 - Activity data: `data/activitydb.json`
 - Map data / tiles: `data/tile.bin` and `data/tile.idx`
+
+(*) This is part of the application source code, but it is **not** compiled into the `locviz` executable. It is sent to the client and interpreted at runtime.
 
 ## User account setup
 
