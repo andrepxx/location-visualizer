@@ -141,9 +141,10 @@ type Manager interface {
 	PublicKeys(name string) ([]PublicKey, error)
 	RegenerateNonce(name string) error
 	RemoveDeviceToken(name string, token uint64) error
+	RemovePassword(name string, protect bool) error
 	RemovePermission(name string, permission string) error
-	RemovePublicKey(name string, idx uint64) error
-	RemoveUser(name string) error
+	RemovePublicKey(name string, idx uint64, protect bool) error
+	RemoveUser(name string, protect bool) error
 	Salt(name string) ([LENGTH]byte, error)
 	SetPassword(name string, password string) error
 	UserExists(name string) bool
@@ -298,6 +299,26 @@ func (this *managerStruct) hasDeviceToken(userId int, value uint64) bool {
 }
 
 /*
+ * Checks whether a user has more than one credential assigned.
+ */
+func (this *managerStruct) hasMoreThanOneCredential(user *userStruct) bool {
+	hash := user.hash
+	publicKeys := user.publicKeys
+	numPublicKeys := len(publicKeys)
+	numCredentials := numPublicKeys
+
+	/*
+	 * If hash is set, it is an additional credential.
+	 */
+	if hash != nil {
+		numCredentials++
+	}
+
+	result := (numCredentials > 1)
+	return result
+}
+
+/*
  * Adds a permission to a user.
  */
 func (this *managerStruct) AddPermission(name string, permission string) error {
@@ -382,9 +403,10 @@ func (this *managerStruct) AddPublicKey(name string, creationTime time.Time, des
 			}
 
 			publicKeys = append(publicKeys, publicKey)
+			user.publicKeys = publicKeys
 		}
 
-		this.users[id].publicKeys = publicKeys
+		this.users[id] = user
 	}
 
 	this.mutex.Unlock()
@@ -452,9 +474,11 @@ func (this *managerStruct) CreateDeviceToken(name string, creationTime time.Time
 				token:        tokenValue,
 			}
 
-			deviceTokens := this.users[id].deviceTokens
+			user := this.users[id]
+			deviceTokens := user.deviceTokens
 			deviceTokens = append(deviceTokens, deviceToken)
-			this.users[id].deviceTokens = deviceTokens
+			user.deviceTokens = deviceTokens
+			this.users[id] = user
 			result = &deviceToken
 		}
 
@@ -496,23 +520,38 @@ func (this *managerStruct) CreateUser(name string) error {
 			if id >= 0 {
 				errResult = fmt.Errorf("User '%s' already exists.", name)
 			} else {
-				permissions := []string{}
-				deviceTokens := []deviceTokenStruct{}
-				publicKeys := []publicKeyStruct{}
+				prng := this.prng
+				salt := make([]byte, LENGTH)
+				numBytes, err := prng.Read(salt)
 
 				/*
-				 * Create new user.
+				 * Check if salt was generated.
 				 */
-				userNew := userStruct{
-					name:         name,
-					permissions:  permissions,
-					deviceTokens: deviceTokens,
-					publicKeys:   publicKeys,
+				if err != nil {
+					errResult = fmt.Errorf("Failed to generate salt for user '%s'.", name)
+				} else if numBytes != LENGTH {
+					errResult = fmt.Errorf("Failed to generate salt for user '%s': Incorrect number of bytes read from PRNG: Expected %d, got %d.", name, LENGTH, numBytes)
+				} else {
+					users := this.users
+					copy(users[id].salt[:], salt)
+					permissions := []string{}
+					deviceTokens := []deviceTokenStruct{}
+					publicKeys := []publicKeyStruct{}
+
+					/*
+					 * Create new user.
+					 */
+					userNew := userStruct{
+						name:         name,
+						permissions:  permissions,
+						deviceTokens: deviceTokens,
+						publicKeys:   publicKeys,
+					}
+
+					users = append(users, userNew)
+					this.users = users
 				}
 
-				users := this.users
-				users = append(users, userNew)
-				this.users = users
 			}
 
 			this.mutex.Unlock()
@@ -1150,9 +1189,73 @@ func (this *managerStruct) RemovePermission(name string, permission string) erro
 }
 
 /*
- * Removes a public key from a user.
+ * Removes password information from a user.
+ *
+ * If protect == true, then removal fails if this is the last credential of
+ * that user.
  */
-func (this *managerStruct) RemovePublicKey(name string, idx uint64) error {
+func (this *managerStruct) RemovePassword(name string, protect bool) error {
+	errResult := error(nil)
+	this.mutex.Lock()
+	id := this.getUserId(name)
+
+	/*
+	 * Check if we have a user with the name provided to us.
+	 */
+	if id < 0 {
+		errResult = fmt.Errorf("User '%s' does not exist.", name)
+	} else {
+		users := this.users
+		user := users[id]
+		forbidden := false
+
+		/*
+		 * If we should protect the user, check whether this is their last
+		 * credential.
+		 */
+		if protect {
+			hash := user.hash
+			hasMoreThanOneCredential := this.hasMoreThanOneCredential(&user)
+			forbidden = (hash != nil) && (!hasMoreThanOneCredential)
+		}
+
+		/*
+		 * Prevent removing last credential if we must protect the user.
+		 */
+		if forbidden {
+			errResult = fmt.Errorf("Cannot remove the last credential of protected user '%s'.", name)
+		} else {
+			prng := this.prng
+			salt := make([]byte, LENGTH)
+			numBytes, err := prng.Read(salt)
+
+			/*
+			 * Check if salt was generated.
+			 */
+			if err != nil {
+				errResult = fmt.Errorf("Failed to generate salt for user '%s'.", name)
+			} else if numBytes != LENGTH {
+				errResult = fmt.Errorf("Failed to generate salt for user '%s': Incorrect number of bytes read from PRNG: Expected %d, got %d.", name, LENGTH, numBytes)
+			} else {
+				user.hash = nil
+				users[id] = user
+			}
+
+		}
+
+	}
+
+	this.mutex.Unlock()
+	return errResult
+}
+
+/*
+ * Removes a public key from a user.
+ *
+ * If protect == true, then removal fails if this is the last credential of
+ * that user.
+ */
+func (this *managerStruct) RemovePublicKey(name string, idx uint64, protect bool) error {
 	errResult := error(nil)
 	this.mutex.Lock()
 	id := this.getUserId(name)
@@ -1174,10 +1277,30 @@ func (this *managerStruct) RemovePublicKey(name string, idx uint64) error {
 		if idx >= uint64(numPublicKeys) {
 			errResult = fmt.Errorf("Failed to remove public key #%d: User '%s' has %d public keys.", idx, name, numPublicKeys)
 		} else {
-			idxInc := idx + 1
-			publicKeys = append(publicKeys[:idx], publicKeys[idxInc:]...)
-			user.publicKeys = publicKeys
-			users[id] = user
+			forbidden := false
+
+			/*
+			 * If we should protect the user, check whether this is their last
+			 * credential.
+			 */
+			if protect {
+				hash := user.hash
+				hasMoreThanOneCredential := this.hasMoreThanOneCredential(&user)
+				forbidden = (hash != nil) && (!hasMoreThanOneCredential)
+			}
+
+			/*
+			 * Prevent removing last credential if we must protect the user.
+			 */
+			if forbidden {
+				errResult = fmt.Errorf("Cannot remove the last credential of protected user '%s'.", name)
+			} else {
+				idxInc := idx + 1
+				publicKeys = append(publicKeys[:idx], publicKeys[idxInc:]...)
+				user.publicKeys = publicKeys
+				users[id] = user
+			}
+
 		}
 
 	}
@@ -1188,25 +1311,36 @@ func (this *managerStruct) RemovePublicKey(name string, idx uint64) error {
 
 /*
  * Removes an existing user.
+ *
+ * If protect == true, removal fails.
  */
-func (this *managerStruct) RemoveUser(name string) error {
+func (this *managerStruct) RemoveUser(name string, protect bool) error {
 	errResult := error(nil)
-	this.mutex.Lock()
-	id := this.getUserId(name)
 
 	/*
-	 * Check if we have a user with the name provided to us.
+	 * Decide if we must protect the user.
 	 */
-	if id < 0 {
-		errResult = fmt.Errorf("User '%s' does not exist.", name)
+	if protect {
+		errResult = fmt.Errorf("Cannot remove protected user '%s'.", name)
 	} else {
-		users := this.users
-		idInc := id + 1
-		users = append(users[:id], users[idInc:]...)
-		this.users = users
+		this.mutex.Lock()
+		id := this.getUserId(name)
+
+		/*
+		 * Check if we have a user with the name provided to us.
+		 */
+		if id < 0 {
+			errResult = fmt.Errorf("User '%s' does not exist.", name)
+		} else {
+			users := this.users
+			idInc := id + 1
+			users = append(users[:id], users[idInc:]...)
+			this.users = users
+		}
+
+		this.mutex.Unlock()
 	}
 
-	this.mutex.Unlock()
 	return errResult
 }
 
@@ -1256,17 +1390,19 @@ func (this *managerStruct) SetPassword(name string, password string) error {
 		 * Check if salt was generated.
 		 */
 		if err != nil {
-			errResult = fmt.Errorf("Failed to generate salt for user '%s' password change.", name)
+			errResult = fmt.Errorf("Failed to generate salt for user '%s'.", name)
 		} else if numBytes != LENGTH {
 			errResult = fmt.Errorf("Failed to generate salt for user '%s': Incorrect number of bytes read from PRNG: Expected %d, got %d.", name, LENGTH, numBytes)
 		} else {
 			pwdBytes := []byte(password)
 			pwdHash := sha512.Sum512(pwdBytes)
 			saltAndHash := append(salt[:], pwdHash[:]...)
-			users := this.users
 			finalHash := sha512.Sum512(saltAndHash)
-			users[id].hash = finalHash[:]
-			copy(users[id].salt[:], salt)
+			users := this.users
+			user := users[id]
+			user.hash = finalHash[:]
+			copy(user.salt[:], salt)
+			users[id] = user
 		}
 
 	}

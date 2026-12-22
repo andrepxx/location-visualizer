@@ -79,6 +79,7 @@ type managerStruct struct {
 type Manager interface {
 	CreateToken(token []byte) Token
 	Challenge(name string) (Challenge, error)
+	InvalidateByName(name string)
 	ResponseHash(name string, response []byte) (Token, error)
 	ResponseSignature(name string, response []byte) (Token, error)
 	Terminate(token Token) error
@@ -239,6 +240,33 @@ func (this *managerStruct) Challenge(name string) (Challenge, error) {
 		return &challenge, nil
 	}
 
+}
+
+/*
+ * Invalidates all sessions associated with a given username.
+ */
+func (this *managerStruct) InvalidateByName(name string) {
+	this.mutex.Lock()
+	sessions := this.sessions
+	sessionsToKeep := []*sessionStruct{}
+
+	/*
+	 * Iterate over all sessions.
+	 */
+	for _, session := range sessions {
+		currentName := session.name
+
+		/*
+		 * Decide whether to keep current session.
+		 */
+		if currentName != name {
+			sessionsToKeep = append(sessionsToKeep, session)
+		}
+
+	}
+
+	this.sessions = sessionsToKeep
+	this.mutex.Unlock()
 }
 
 /*

@@ -103,6 +103,567 @@ func (this *controllerStruct) loginPrivateKey(conn remote.Connection, user strin
 }
 
 /*
+ * Add a permission to an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminAddPermission(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 9
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		permission := args[8]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminAddPermission(name, permission)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to add permission: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to add permission: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while adding permission: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Add a public key to an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminAddPublicKey(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 10
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		description := args[8]
+		keyFilePath := args[9]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+		pemData, errPemData := os.ReadFile(keyFilePath)
+
+		/*
+		 * Check if port number could be parsed, certificate could be read
+		 * and public key could be loaded.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else if errPemData != nil {
+			msg := errPemData.Error()
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "Failed to load public key: %s\n", msg)
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminAddPublicKey(name, description, pemData)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to add public key: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to add public key: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while adding public key: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Create a new user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminCreateUser(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 8
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminCreateUser(name)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to create user: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to create user: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while creating user: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Issue a new device token for an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminCreateDeviceToken(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 9
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		description := args[8]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminCreateDeviceToken(name, description)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to create device token: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to create device token: %s\n", msg)
+						} else {
+							webDeviceTokens := communication.WebDeviceTokensStruct{}
+							err := json.Unmarshal(content, &webDeviceTokens)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode device token: %s\n", msg)
+							} else {
+								success := webDeviceTokens.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webDeviceTokens.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Failed to create device token: %s\n", reason)
+								} else {
+									deviceTokens := webDeviceTokens.DeviceTokens
+
+									/*
+									 * Iterate over all device tokens.
+									 */
+									for _, deviceToken := range deviceTokens {
+										token := deviceToken.Token
+										fmt.Printf("%s\n", token)
+									}
+
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
  * Check whether a user on a server has a specific permission.
  *
  * This action is invoked by instance administrators via the CLI client.
@@ -690,7 +1251,8 @@ func (this *controllerStruct) adminListPublicKeys(args []string, useKeyFile bool
 	 * Check if we have the expected number of arguments.
 	 */
 	if numArgs != EXPECTED_NUMBER_OF_ARGS {
-		fmt.Printf("Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
 	} else {
 		host := args[2]
 		portString := args[3]
@@ -838,7 +1400,8 @@ func (this *controllerStruct) adminListUsers(args []string, useKeyFile bool) {
 	 * Check if we have the expected number of arguments.
 	 */
 	if numArgs != EXPECTED_NUMBER_OF_ARGS {
-		fmt.Printf("Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
 	} else {
 		host := args[2]
 		portString := args[3]
@@ -926,6 +1489,828 @@ func (this *controllerStruct) adminListUsers(args []string, useKeyFile bool) {
 								 */
 								for _, user := range users {
 									fmt.Printf("%s\n", user)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Remove a device token from an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminRemoveDeviceToken(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 9
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		deviceTokenString := args[8]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+		deviceToken, errDeviceToken := strconv.ParseUint(deviceTokenString, 16, 64)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else if errDeviceToken != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse device token")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminRemoveDeviceToken(name, deviceToken)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to remove device token: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to remove device token: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while removing device token: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Remove a password from an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminRemovePassword(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 8
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminRemovePassword(name)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to remove password: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to remove password: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while removing password: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Remove a permission from an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminRemovePermission(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 9
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		permission := args[8]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminRemovePermission(name, permission)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to remove permission: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to remove permission: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while removing permission: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Remove a public key from an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminRemovePublicKey(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 9
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		keyIdString := args[8]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		keyId, errKeyId := strconv.ParseUint(keyIdString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errKeyId != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse key id")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminRemovePublicKey(name, keyId)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to remove public key: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to remove public key: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while removing public key: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Remove an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminRemoveUser(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 8
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminRemoveUser(name)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to remove user: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to remove user: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while removing user: %s\n", reason)
+								}
+
+							}
+
+						}
+
+					}
+
+					err = sess.Logout()
+
+					/*
+					 * Check if session could be terminated.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to terminate session: %s\n", msg)
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+}
+
+/*
+ * Set the password for an existing user.
+ *
+ * This action is invoked by instance administrators via the CLI client.
+ */
+func (this *controllerStruct) adminSetPassword(args []string, useKeyFile bool) {
+	const EXPECTED_NUMBER_OF_ARGS = 9
+	numArgs := len(args)
+
+	/*
+	 * Check if we have the expected number of arguments.
+	 */
+	if numArgs != EXPECTED_NUMBER_OF_ARGS {
+		stderr := os.Stderr
+		fmt.Fprintf(stderr, "Expected %d arguments\n", EXPECTED_NUMBER_OF_ARGS)
+	} else {
+		host := args[2]
+		portString := args[3]
+		certificatePath := args[4]
+		user := args[5]
+		passwordOrKeyFilePath := args[6]
+		name := args[7]
+		password := args[8]
+		port, errPort := strconv.ParseUint(portString, 10, 16)
+		certificate, errCertificate := this.loadCertificate(certificatePath)
+
+		/*
+		 * Check if port number could be parsed and certificate could be read.
+		 */
+		if errPort != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to parse port number")
+		} else if errCertificate != nil {
+			stderr := os.Stderr
+			fmt.Fprintf(stderr, "%s\n", "Failed to load certificate")
+		} else {
+			portValue := uint16(port)
+			userAgent := this.userAgent
+			conn, err := remote.CreateConnection(host, portValue, userAgent, certificate)
+
+			/*
+			 * Check if connection could be established.
+			 */
+			if err != nil {
+				msg := err.Error()
+				stderr := os.Stderr
+				fmt.Fprintf(stderr, "Failed to establish connection: %s\n", msg)
+			} else {
+				sess := remote.Session(nil)
+
+				/*
+				 * Login using password or private key.
+				 */
+				if useKeyFile {
+					sess, err = this.loginPrivateKey(conn, user, passwordOrKeyFilePath)
+				} else {
+					sess, err = conn.Login(user, passwordOrKeyFilePath)
+				}
+
+				/*
+				 * Check if session could be established.
+				 */
+				if err != nil {
+					msg := err.Error()
+					stderr := os.Stderr
+					fmt.Fprintf(stderr, "Failed to establish session: %s\n", msg)
+				} else {
+					fdRemote, err := sess.AdminSetPassword(name, password)
+
+					/*
+					 * Check if error occured during retrieval.
+					 */
+					if err != nil {
+						msg := err.Error()
+						stderr := os.Stderr
+						fmt.Fprintf(stderr, "Failed to set password: %s\n", msg)
+					} else {
+						content, err := io.ReadAll(fdRemote)
+
+						/*
+						 * Check if error occured during retrieval.
+						 */
+						if err != nil {
+							msg := err.Error()
+							stderr := os.Stderr
+							fmt.Fprintf(stderr, "Failed to set password: %s\n", msg)
+						} else {
+							webResponse := communication.WebResponseStruct{}
+							err := json.Unmarshal(content, &webResponse)
+
+							/*
+							 * Check if JSON structure could be decoded.
+							 */
+							if err != nil {
+								msg := err.Error()
+								stderr := os.Stderr
+								fmt.Fprintf(stderr, "Failed to decode response: %s\n", msg)
+							} else {
+								success := webResponse.Success
+
+								/*
+								 * Check if a remote error occurred.
+								 */
+								if !success {
+									reason := webResponse.Reason
+									stderr := os.Stderr
+									fmt.Fprintf(stderr, "Remote error while setting password: %s\n", reason)
 								}
 
 							}
@@ -1477,6 +2862,22 @@ func (this *controllerStruct) Interpret(args []string) {
 		 * Perform action based on command.
 		 */
 		switch cmd {
+		case "admin-add-permission":
+			this.adminAddPermission(args, false)
+		case "admin-add-permission-pk":
+			this.adminAddPermission(args, true)
+		case "admin-add-public-key":
+			this.adminAddPublicKey(args, false)
+		case "admin-add-public-key-pk":
+			this.adminAddPublicKey(args, true)
+		case "admin-create-user":
+			this.adminCreateUser(args, false)
+		case "admin-create-user-pk":
+			this.adminCreateUser(args, true)
+		case "admin-create-device-token":
+			this.adminCreateDeviceToken(args, false)
+		case "admin-create-device-token-pk":
+			this.adminCreateDeviceToken(args, true)
 		case "admin-has-device-token":
 			this.adminHasDeviceToken(args, false)
 		case "admin-has-device-token-pk":
@@ -1501,6 +2902,30 @@ func (this *controllerStruct) Interpret(args []string) {
 			this.adminListUsers(args, false)
 		case "admin-list-users-pk":
 			this.adminListUsers(args, true)
+		case "admin-remove-device-token":
+			this.adminRemoveDeviceToken(args, false)
+		case "admin-remove-device-token-pk":
+			this.adminRemoveDeviceToken(args, true)
+		case "admin-remove-password":
+			this.adminRemovePassword(args, false)
+		case "admin-remove-password-pk":
+			this.adminRemovePassword(args, true)
+		case "admin-remove-permission":
+			this.adminRemovePermission(args, false)
+		case "admin-remove-permission-pk":
+			this.adminRemovePermission(args, true)
+		case "admin-remove-public-key":
+			this.adminRemovePublicKey(args, false)
+		case "admin-remove-public-key-pk":
+			this.adminRemovePublicKey(args, true)
+		case "admin-remove-user":
+			this.adminRemoveUser(args, false)
+		case "admin-remove-user-pk":
+			this.adminRemoveUser(args, true)
+		case "admin-set-password":
+			this.adminSetPassword(args, false)
+		case "admin-set-password-pk":
+			this.adminSetPassword(args, true)
 		case "admin-show-public-key":
 			this.adminShowPublicKey(args, false)
 		case "admin-show-public-key-pk":

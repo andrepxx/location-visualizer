@@ -58,7 +58,7 @@ Default paths or file storage locations:
 
 Therefore, before the software can be used, at least one user account has to be created. Then, set a password and add permissions to fetch tiles, render data overlays, read and write activity data, read from and write to the geographical database, as well as download its contents.
 
-**HINT:** These commands are to be executed in a shell when the server does **not** run. Initial user management is "offline", since there are no users who'd have the right to carry out authenticated tasks. "Offline" user management is also useful for disaster recovery. If you want, you can enable "online" user management for certain users by giving them the `admin` permission. "Online" user management is work-in-progress though. Currently, only read operations are supported for "online" user management.
+**HINT:** These commands are to be executed in a shell when the server does **not** run. Initial user management is "offline", since there are no users who'd have the right to carry out authenticated tasks. "Offline" user management is also useful for disaster recovery. If you want, you can enable "online" user management for certain users by giving them the `admin` permission. Once the `admin` permission has been granted, the account can perform user, permission and key management "online" on a running server, without interrupting the service by stopping and restarting it.
 
 ```bash
 ./locviz create-user root
@@ -106,7 +106,6 @@ Commands:
 - `add-permission name permission`: Add the permission `permission` to the user `name`.
 - `add-public-key name description path/key_file.pem`: Add the public key stored in `path/key_file.pem` to the user `name` with description `description`. (Hint: Put quotes around the description.)
 - `cleanup-tiles`: Perform a cleanup of the tile database.
-- `clear-password name`: Set the password of user `name` to an empty string.
 - `create-device-token name description`: Create a new device token associated with user `name` and description `description`. (Hint: Put quotes around the description.)
 - `create-user name`: Create a new user `name`.
 - `export-tiles path/file.tar.gz`: Export map tiles from tile database to `path/file.tar.gz`.
@@ -119,6 +118,7 @@ Commands:
 - `list-users`: List all users.
 - `remote command host port certificate_file_path name password_or_key_file_path [...]`: Perform `command` on remote host `host` : `port`. Verify the server's certificate against `certificate_file_path` and authenticate as user `name` using either a password or an RSA private key `password_or_key_file_path`. (See command-line client section below.)
 - `remove-device-token name token`: Remove the device token `token` from user `name`.
+- `remove-password name`: Remove password (hash) from the user `name`, disabling password-based authentication.
 - `remove-permission name permission`: Remove the permission `permission` from the user `name`.
 - `remove-public-key name index`: Remove the public key with index `index` (zero-based) from user `name`.
 - `remove-user name`: Remove the user `name`.
@@ -178,6 +178,14 @@ The following commands are currently supported for ingestion and extraction of d
 
 In addition, the following commands are currently supported for administrative tasks:
 
+- `admin-add-permission host port certificate_file_path name password target_user permission`: Adds the permission `permission` to user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-add-permission-pk host port certificate_file_path name key_file_path target_user permission`: Adds the permission `permission` to user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-add-public-key host port certificate_file_path name password target_user description target_key_file_path`: Adds the public key stored in `target_key_file_path` to user `target_user` with description `description`. In case an error occurs, it is reported to `stderr`.
+- `admin-add-public-key-pk host port certificate_file_path name key_file_path target_user description target_key_file_path`: Adds the public key stored in `target_key_file_path` to user `target_user` with description `description`. In case an error occurs, it is reported to `stderr`.
+- `admin-create-device-token host port certificate_file_path name password target_user description`: Creates a new device token for user `target_user` with description `description`. The token gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
+- `admin-create-device-token-pk host port certificate_file_path name key_file_path target_user description`: Creates a new device token for user `target_user` with description `description`. The token gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
+- `admin-create-user host port certificate_file_path name password target_user`: Creates a new user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-create-user-pk host port certificate_file_path name key_file_path target_user`: Creates a new user `target_user`. In case an error occurs, it is reported to `stderr`.
 - `admin-has-device-token host port certificate_file_path name password target_user device_token`: Checks whether user `target_user` has the device token `device_token` attached. The boolean result gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
 - `admin-has-device-token-pk host port certificate_file_path name key_file_path target_user device_token`: Checks whether user `target_user` has the device token `device_token` attached. The boolean result gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
 - `admin-has-permission host port certificate_file_path name password target_user permission`: Checks whether user `target_user` has the permission `permission`. The boolean result gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
@@ -190,6 +198,18 @@ In addition, the following commands are currently supported for administrative t
 - `admin-list-public-keys-pk host port certificate_file_path name key_file_path target_user`: Returns a list of public keys of user `target_user` with each public key on a separate line. Each line starts with the index of the public key, followed by a colon. It then contains the time the public key was associated with the user account in RFC3339 representation, the key type in brackets, the Base64 representation of the SHA-512 hash of the raw ASN.1 key material, and finally the description for the key. The list gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
 - `admin-list-users host port certificate_file_path name password`: Returns a list of the names of all users with each user on a separate line. The list gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
 - `admin-list-users-pk host port certificate_file_path name key_file_path`: Returns a list of the names of all users with each user on a separate line. The list gets written to `stdout`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-device-token host port certificate_file_path name password target_user device_token`: Removes the device token `device_token` from user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-device-token-pk host port certificate_file_path name key_file_path target_user device_token`: Removes the device token `device_token` from user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-password host port certificate_file_path name password target_user`: Removes password information from user `target_user`, disabling password-based authentication for that account. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-password-pk host port certificate_file_path name key_file_path target_user`: Removes password information from user `target_user`, disabling password-based authentication for that account. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-permission host port certificate_file_path name password target_user permission`: Removes the permission `permission` from user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-permission-pk host port certificate_file_path name key_file_path target_user permission`: Removes the permission `permission` from user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-public-key host port certificate_file_path name password target_user index`: Removes the public key with index `index` (zero-based) from user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-public-key-pk host port certificate_file_path name key_file_path target_user index`: Removes the public key with index `index` (zero-based) from user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-user host port certificate_file_path name password target_user`: Removes the user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-remove-user-pk host port certificate_file_path name key_file_path target_user`: Removes the user `target_user`. In case an error occurs, it is reported to `stderr`.
+- `admin-set-password host port certificate_file_path name password target_user target_password`: Sets the password of user `target_user` to `target_password`. In case an error occurs, it is reported to `stderr`.
+- `admin-set-password-pk host port certificate_file_path name key_file_path target_user target_password`: Sets the password of user `target_user` to `target_password`. In case an error occurs, it is reported to `stderr`.
 - `admin-show-public-key host port certificate_file_path name password target_user index`: Output the public key with index `index` (zero-based) from user `target_user` in PEM representation.
 - `admin-show-public-key-pk host port certificate_file_path name key_file_path target_user index`: Output the public key with index `index` (zero-based) from user `target_user` in PEM representation.
 

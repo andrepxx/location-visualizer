@@ -51,6 +51,8 @@ import (
  */
 const (
 	ARCHIVE_TIME_STAMP                     = "20060102-150405"
+	BASE_DECIMAL                           = 10
+	BASE_HEX                               = 16
 	CONFIG_PATH                            = "config/config.json"
 	DECIMAL_PLACES_COORDINATES             = 7
 	LOCATION_BLOCK_SIZE                    = 8192
@@ -286,41 +288,28 @@ func (this *controllerStruct) acquire(sem lsync.Semaphore) {
  * Check permission of a certain session.
  */
 func (this *controllerStruct) checkPermission(encodedToken string, permission string) (bool, error) {
-	enc := base64.StdEncoding
-	tokenBuffer, err := enc.DecodeString(encodedToken)
 	result := false
 	errResult := error(nil)
+	name, err := this.userFromSessionToken(encodedToken)
 
 	/*
-	 * Check if token could be decoded.
+	 * Check if session could be found.
 	 */
 	if err != nil {
-		errResult = fmt.Errorf("%s", "Failed to decode session token.")
+		msg := err.Error()
+		errResult = fmt.Errorf("Failed to obtain session: %s", msg)
 	} else {
-		sm := this.sessionManager
-		t := sm.CreateToken(tokenBuffer)
-		name, err := sm.UserName(t)
+		um := this.userManager
+		permitted, err := um.HasPermission(name, permission)
 
 		/*
-		 * Check if session could be found.
+		 * Check if permission could be resolved.
 		 */
 		if err != nil {
 			msg := err.Error()
-			errResult = fmt.Errorf("Failed to obtain session: %s", msg)
+			errResult = fmt.Errorf("Failed to check permission: %s", msg)
 		} else {
-			um := this.userManager
-			permitted, err := um.HasPermission(name, permission)
-
-			/*
-			 * Check if permission could be resolved.
-			 */
-			if err != nil {
-				msg := err.Error()
-				errResult = fmt.Errorf("Failed to check permission: %s", msg)
-			} else {
-				result = permitted
-			}
-
+			result = permitted
 		}
 
 	}
@@ -363,6 +352,40 @@ func (this *controllerStruct) release(sem lsync.Semaphore) {
 		sem.Release()
 	}
 
+}
+
+/*
+ * Obtain the user a certain session belongs to.
+ */
+func (this *controllerStruct) userFromSessionToken(encodedToken string) (string, error) {
+	enc := base64.StdEncoding
+	tokenBuffer, err := enc.DecodeString(encodedToken)
+	result := ""
+	errResult := error(nil)
+
+	/*
+	 * Check if token could be decoded.
+	 */
+	if err != nil {
+		errResult = fmt.Errorf("%s", "Failed to decode session token.")
+	} else {
+		sm := this.sessionManager
+		t := sm.CreateToken(tokenBuffer)
+		name, err := sm.UserName(t)
+
+		/*
+		 * Check if session could be found.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Failed to obtain session: %s", msg)
+		} else {
+			result = name
+		}
+
+	}
+
+	return result, errResult
 }
 
 /*
@@ -451,7 +474,7 @@ func (this *controllerStruct) addActivityHandler(request webserver.HttpRequest) 
 			 * Parse running step count.
 			 */
 			if runningStepCountIn != "" {
-				runningStepCount, errRunningStepCount = strconv.ParseUint(runningStepCountIn, 10, 64)
+				runningStepCount, errRunningStepCount = strconv.ParseUint(runningStepCountIn, BASE_DECIMAL, 64)
 			}
 
 			runningEnergyKJIn := request.Params["runningenergykj"]
@@ -462,7 +485,7 @@ func (this *controllerStruct) addActivityHandler(request webserver.HttpRequest) 
 			 * Parse running energy.
 			 */
 			if runningEnergyKJIn != "" {
-				runningEnergyKJ, errRunningEnergyKJ = strconv.ParseUint(runningEnergyKJIn, 10, 64)
+				runningEnergyKJ, errRunningEnergyKJ = strconv.ParseUint(runningEnergyKJIn, BASE_DECIMAL, 64)
 			}
 
 			cyclingDurationIn := request.Params["cyclingduration"]
@@ -485,7 +508,7 @@ func (this *controllerStruct) addActivityHandler(request webserver.HttpRequest) 
 			 * Parse cycling energy.
 			 */
 			if cyclingEnergyKJIn != "" {
-				cyclingEnergyKJ, errCyclingEnergyKJ = strconv.ParseUint(cyclingEnergyKJIn, 10, 64)
+				cyclingEnergyKJ, errCyclingEnergyKJ = strconv.ParseUint(cyclingEnergyKJIn, BASE_DECIMAL, 64)
 			}
 
 			otherEnergyKJIn := request.Params["otherenergykj"]
@@ -496,7 +519,7 @@ func (this *controllerStruct) addActivityHandler(request webserver.HttpRequest) 
 			 * Parse other energy.
 			 */
 			if otherEnergyKJIn != "" {
-				otherEnergyKJ, errOtherEnergyKJ = strconv.ParseUint(otherEnergyKJIn, 10, 64)
+				otherEnergyKJ, errOtherEnergyKJ = strconv.ParseUint(otherEnergyKJIn, BASE_DECIMAL, 64)
 			}
 
 			/*
@@ -659,9 +682,500 @@ func (this *controllerStruct) addActivityHandler(request webserver.HttpRequest) 
 }
 
 /*
+ * Adds a permission to an existing user.
+ */
+func (this *controllerStruct) adminAddPermissionHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		name := request.Params["name"]
+		permission := request.Params["permission"]
+		um := this.userManager
+		err := um.AddPermission(name, permission)
+
+		/*
+		 * Check if permission has been added.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to add permission: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			err = this.syncUserDB()
+
+			/*
+			 * Check if something went wrong.
+			 */
+			if err != nil {
+				msg := err.Error()
+
+				/*
+				 * Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  msg,
+				}
+
+			} else {
+
+				/*
+				 * Indicate success.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: true,
+					Reason:  "",
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Adds a public key to an existing user.
+ */
+func (this *controllerStruct) adminAddPublicKeyHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		now := time.Now()
+		creationTime := now.UTC()
+		name := request.Params["name"]
+		description := request.Params["description"]
+		pemData := request.Params["pemdata"]
+		pemDataBytes := []byte(pemData)
+		um := this.userManager
+		err := um.AddPublicKey(name, creationTime, description, pemDataBytes)
+
+		/*
+		 * Check if public key has been added.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to add public key: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			err = this.syncUserDB()
+
+			/*
+			 * Check if something went wrong.
+			 */
+			if err != nil {
+				msg := err.Error()
+
+				/*
+				 * Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  msg,
+				}
+
+			} else {
+
+				/*
+				 * Indicate success.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: true,
+					Reason:  "",
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Creates a device token for an existing user.
+ */
+func (this *controllerStruct) adminCreateDeviceTokenHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		tokens := communication.WebDeviceTokensStruct{}
+		now := time.Now()
+		creationTime := now.UTC()
+		name := request.Params["name"]
+		description := request.Params["description"]
+		um := this.userManager
+		token, err := um.CreateDeviceToken(name, creationTime, description)
+
+		/*
+		 * Check if device token has been created.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to create device token: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			tokens = communication.WebDeviceTokensStruct{
+
+				WebResponseStruct: communication.WebResponseStruct{
+					Success: false,
+					Reason:  reason,
+				},
+			}
+
+		} else {
+			err = this.syncUserDB()
+
+			/*
+			 * Check if something went wrong.
+			 */
+			if err != nil {
+				msg := err.Error()
+
+				/*
+				 * Indicate failure.
+				 */
+				tokens = communication.WebDeviceTokensStruct{
+
+					WebResponseStruct: communication.WebResponseStruct{
+						Success: false,
+						Reason:  msg,
+					},
+				}
+
+			} else {
+				creationTimeString := creationTime.Format(time.RFC3339)
+				tokenValue := token.Token()
+				tokenString := fmt.Sprintf("%016x", tokenValue)
+
+				/*
+				 * Create device token.
+				 */
+				deviceToken := communication.WebDeviceTokenStruct{
+					CreationTime: creationTimeString,
+					Description:  description,
+					Token:        tokenString,
+				}
+
+				/*
+				 * Create device tokens.
+				 */
+				deviceTokens := []communication.WebDeviceTokenStruct{
+					deviceToken,
+				}
+
+				/*
+				 * Indicate success.
+				 */
+				tokens = communication.WebDeviceTokensStruct{
+
+					WebResponseStruct: communication.WebResponseStruct{
+						Success: true,
+						Reason:  "",
+					},
+
+					DeviceTokens: deviceTokens,
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(tokens)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Creates a new user account.
+ */
+func (this *controllerStruct) adminCreateUserHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		name := request.Params["name"]
+		um := this.userManager
+		err := um.CreateUser(name)
+		wr := communication.WebResponseStruct{}
+
+		/*
+		 * Check if user has been created.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to create user: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			err = this.syncUserDB()
+
+			/*
+			 * Check if something went wrong.
+			 */
+			if err != nil {
+				msg := err.Error()
+
+				/*
+				 * Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  msg,
+				}
+
+			} else {
+
+				/*
+				 * Indicate success.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: true,
+					Reason:  "",
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
  * Returns the list of device tokens of a certain user.
  */
-func (this *controllerStruct) adminGetDeviceTokens(request webserver.HttpRequest) webserver.HttpResponse {
+func (this *controllerStruct) adminGetDeviceTokensHandler(request webserver.HttpRequest) webserver.HttpResponse {
 	token := request.Params["token"]
 	perm, err := this.checkPermission(token, "admin")
 	response := webserver.HttpResponse{}
@@ -775,7 +1289,7 @@ func (this *controllerStruct) adminGetDeviceTokens(request webserver.HttpRequest
 /*
  * Returns the list of permissions of a certain user.
  */
-func (this *controllerStruct) adminGetPermissions(request webserver.HttpRequest) webserver.HttpResponse {
+func (this *controllerStruct) adminGetPermissionsHandler(request webserver.HttpRequest) webserver.HttpResponse {
 	token := request.Params["token"]
 	perm, err := this.checkPermission(token, "admin")
 	response := webserver.HttpResponse{}
@@ -863,7 +1377,7 @@ func (this *controllerStruct) adminGetPermissions(request webserver.HttpRequest)
 /*
  * Returns the PEM representation of a particular public key of a certain user.
  */
-func (this *controllerStruct) adminGetPublicKey(request webserver.HttpRequest) webserver.HttpResponse {
+func (this *controllerStruct) adminGetPublicKeyHandler(request webserver.HttpRequest) webserver.HttpResponse {
 	token := request.Params["token"]
 	perm, err := this.checkPermission(token, "admin")
 	response := webserver.HttpResponse{}
@@ -909,7 +1423,7 @@ func (this *controllerStruct) adminGetPublicKey(request webserver.HttpRequest) w
 		name := request.Params["name"]
 		id := request.Params["id"]
 		errResult := error(nil)
-		idx, errKeyId := strconv.ParseUint(id, 10, 64)
+		idx, errKeyId := strconv.ParseUint(id, BASE_DECIMAL, 64)
 		pemDataString := ""
 
 		/*
@@ -989,7 +1503,7 @@ func (this *controllerStruct) adminGetPublicKey(request webserver.HttpRequest) w
 /*
  * Returns the list of public keys of a certain user.
  */
-func (this *controllerStruct) adminGetPublicKeys(request webserver.HttpRequest) webserver.HttpResponse {
+func (this *controllerStruct) adminGetPublicKeysHandler(request webserver.HttpRequest) webserver.HttpResponse {
 	token := request.Params["token"]
 	perm, err := this.checkPermission(token, "admin")
 	response := webserver.HttpResponse{}
@@ -1107,7 +1621,7 @@ func (this *controllerStruct) adminGetPublicKeys(request webserver.HttpRequest) 
 /*
  * Returns the list of users on this server.
  */
-func (this *controllerStruct) adminGetUsers(request webserver.HttpRequest) webserver.HttpResponse {
+func (this *controllerStruct) adminGetUsersHandler(request webserver.HttpRequest) webserver.HttpResponse {
 	token := request.Params["token"]
 	perm, err := this.checkPermission(token, "admin")
 	response := webserver.HttpResponse{}
@@ -1171,7 +1685,7 @@ func (this *controllerStruct) adminGetUsers(request webserver.HttpRequest) webse
 /*
  * Checks whether a certain user has a certain device token associated.
  */
-func (this *controllerStruct) adminHasDeviceToken(request webserver.HttpRequest) webserver.HttpResponse {
+func (this *controllerStruct) adminHasDeviceTokenHandler(request webserver.HttpRequest) webserver.HttpResponse {
 	token := request.Params["token"]
 	perm, err := this.checkPermission(token, "admin")
 	response := webserver.HttpResponse{}
@@ -1216,7 +1730,7 @@ func (this *controllerStruct) adminHasDeviceToken(request webserver.HttpRequest)
 	} else {
 		name := request.Params["name"]
 		deviceTokenString := request.Params["devicetoken"]
-		deviceToken, errDeviceToken := strconv.ParseUint(deviceTokenString, 16, 64)
+		deviceToken, errDeviceToken := strconv.ParseUint(deviceTokenString, BASE_HEX, 64)
 		result := false
 		errResult := error(nil)
 
@@ -1279,7 +1793,7 @@ func (this *controllerStruct) adminHasDeviceToken(request webserver.HttpRequest)
 /*
  * Checks whether a certain user has a certain permission.
  */
-func (this *controllerStruct) adminHasPermission(request webserver.HttpRequest) webserver.HttpResponse {
+func (this *controllerStruct) adminHasPermissionHandler(request webserver.HttpRequest) webserver.HttpResponse {
 	token := request.Params["token"]
 	perm, err := this.checkPermission(token, "admin")
 	response := webserver.HttpResponse{}
@@ -1359,6 +1873,834 @@ func (this *controllerStruct) adminHasPermission(request webserver.HttpRequest) 
 		}
 
 		mimeType, buffer := this.createJSON(webBooleanResult)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Removes a device token from an existing user.
+ */
+func (this *controllerStruct) adminRemoveDeviceTokenHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		name := request.Params["name"]
+		deviceTokenString := request.Params["devicetoken"]
+		deviceToken, err := strconv.ParseUint(deviceTokenString, BASE_HEX, 64)
+
+		/*
+		 * Check if device token could be parsed.
+		 */
+		if err != nil {
+			reason := fmt.Sprintf("Failed to parse device token: '%s'", deviceTokenString)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			um := this.userManager
+			err := um.RemoveDeviceToken(name, deviceToken)
+
+			/*
+			* Check if device token has been removed.
+			 */
+			if err != nil {
+				msg := err.Error()
+				reason := fmt.Sprintf("Failed to remove device token: %s", msg)
+
+				/*
+				* Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  reason,
+				}
+
+			} else {
+				err = this.syncUserDB()
+
+				/*
+				* Check if something went wrong.
+				 */
+				if err != nil {
+					msg := err.Error()
+
+					/*
+					* Indicate failure.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: false,
+						Reason:  msg,
+					}
+
+				} else {
+
+					/*
+					* Indicate success.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: true,
+						Reason:  "",
+					}
+
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Removes the password from an existing user.
+ */
+func (this *controllerStruct) adminRemovePasswordHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		currentUser, err := this.userFromSessionToken(token)
+
+		/*
+		 * Check if user could be obtained.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to obtain user from session token: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			name := request.Params["name"]
+			protected := (name == currentUser)
+			um := this.userManager
+			err := um.RemovePassword(name, protected)
+
+			/*
+			 * Check if password has been removed.
+			 */
+			if err != nil {
+				msg := err.Error()
+				reason := fmt.Sprintf("Failed to remove password: %s", msg)
+
+				/*
+				 * Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  reason,
+				}
+
+			} else {
+				sm := this.sessionManager
+				sm.InvalidateByName(name)
+				err = this.syncUserDB()
+
+				/*
+				 * Check if something went wrong.
+				 */
+				if err != nil {
+					msg := err.Error()
+
+					/*
+					 * Indicate failure.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: false,
+						Reason:  msg,
+					}
+
+				} else {
+
+					/*
+					 * Indicate success.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: true,
+						Reason:  "",
+					}
+
+				}
+
+			}
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Removes a permission from an existing user.
+ */
+func (this *controllerStruct) adminRemovePermissionHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		currentUser, err := this.userFromSessionToken(token)
+
+		/*
+		 * Check if user could be obtained.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to obtain user from session token: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			name := request.Params["name"]
+			permission := request.Params["permission"]
+
+			/*
+			 * Prevent user from revoking their own "admin" permission.
+			 */
+			if (name == currentUser) && (permission == "admin") {
+				reason := "Failed to remove permission: Administrators may not revoke their own admin permission."
+
+				/*
+				 * Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  reason,
+				}
+
+			} else {
+				um := this.userManager
+				err := um.RemovePermission(name, permission)
+
+				/*
+				 * Check if permission has been removed.
+				 */
+				if err != nil {
+					msg := err.Error()
+					reason := fmt.Sprintf("Failed to remove permission: %s", msg)
+
+					/*
+					 * Indicate failure.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: false,
+						Reason:  reason,
+					}
+
+				} else {
+					err = this.syncUserDB()
+
+					/*
+					 * Check if something went wrong.
+					 */
+					if err != nil {
+						msg := err.Error()
+
+						/*
+						 * Indicate failure.
+						 */
+						wr = communication.WebResponseStruct{
+							Success: false,
+							Reason:  msg,
+						}
+
+					} else {
+
+						/*
+						 * Indicate success.
+						 */
+						wr = communication.WebResponseStruct{
+							Success: true,
+							Reason:  "",
+						}
+
+					}
+
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Removes a public key from an existing user.
+ */
+func (this *controllerStruct) adminRemovePublicKeyHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		idString := request.Params["id"]
+		id, err := strconv.ParseUint(idString, BASE_DECIMAL, 64)
+
+		/*
+		 * Check if index could be parsed.
+		 */
+		if err != nil {
+			reason := fmt.Sprintf("Failed to parse index: '%s'", idString)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			currentUser, err := this.userFromSessionToken(token)
+
+			/*
+			* Check if user could be obtained.
+			 */
+			if err != nil {
+				msg := err.Error()
+				reason := fmt.Sprintf("Failed to obtain user from session token: %s", msg)
+
+				/*
+				* Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  reason,
+				}
+
+			} else {
+				name := request.Params["name"]
+				protected := (name == currentUser)
+				um := this.userManager
+				err := um.RemovePublicKey(name, id, protected)
+
+				/*
+				 * Check if public key has been removed.
+				 */
+				if err != nil {
+					msg := err.Error()
+					reason := fmt.Sprintf("Failed to remove public key: %s", msg)
+
+					/*
+					 * Indicate failure.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: false,
+						Reason:  reason,
+					}
+
+				} else {
+					sm := this.sessionManager
+					sm.InvalidateByName(name)
+					err = this.syncUserDB()
+
+					/*
+					 * Check if something went wrong.
+					 */
+					if err != nil {
+						msg := err.Error()
+
+						/*
+						 * Indicate failure.
+						 */
+						wr = communication.WebResponseStruct{
+							Success: false,
+							Reason:  msg,
+						}
+
+					} else {
+
+						/*
+						 * Indicate success.
+						 */
+						wr = communication.WebResponseStruct{
+							Success: true,
+							Reason:  "",
+						}
+
+					}
+
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Removes an existing user account.
+ */
+func (this *controllerStruct) adminRemoveUserHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		currentUser, err := this.userFromSessionToken(token)
+
+		/*
+		 * Check if user could be obtained.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to obtain user from session token: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			name := request.Params["name"]
+			protected := (name == currentUser)
+			um := this.userManager
+			err := um.RemoveUser(name, protected)
+
+			/*
+			 * Check if user has been removed.
+			 */
+			if err != nil {
+				msg := err.Error()
+				reason := fmt.Sprintf("Failed to remove user: %s", msg)
+
+				/*
+				 * Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  reason,
+				}
+
+			} else {
+				sm := this.sessionManager
+				sm.InvalidateByName(name)
+				err = this.syncUserDB()
+
+				/*
+				 * Check if something went wrong.
+				 */
+				if err != nil {
+					msg := err.Error()
+
+					/*
+					 * Indicate failure.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: false,
+						Reason:  msg,
+					}
+
+				} else {
+
+					/*
+					 * Indicate success.
+					 */
+					wr = communication.WebResponseStruct{
+						Success: true,
+						Reason:  "",
+					}
+
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": mimeType},
+			StatusCode: http.StatusOK,
+			Body:       buffer,
+		}
+
+	}
+
+	return response
+}
+
+/*
+ * Sets the password for an existing user.
+ */
+func (this *controllerStruct) adminSetPasswordHandler(request webserver.HttpRequest) webserver.HttpResponse {
+	token := request.Params["token"]
+	perm, err := this.checkPermission(token, "admin")
+	response := webserver.HttpResponse{}
+
+	/*
+	 * Check permissions.
+	 */
+	if err != nil {
+		msg := err.Error()
+		customMsg := fmt.Sprintf("Failed to check permission: %s\n", msg)
+		customMsgBuf := bytes.NewBufferString(customMsg)
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else if !perm {
+		customMsgBuf := bytes.NewBufferString("Forbidden!")
+		customMsgBytes := customMsgBuf.Bytes()
+		conf := this.config
+		confServer := conf.WebServer
+		contentType := confServer.ErrorMime
+
+		/*
+		 * Create HTTP response.
+		 */
+		response = webserver.HttpResponse{
+			Header:     map[string]string{"Content-type": contentType},
+			StatusCode: http.StatusForbidden,
+			Body:       customMsgBytes,
+		}
+
+	} else {
+		wr := communication.WebResponseStruct{}
+		name := request.Params["name"]
+		password := request.Params["password"]
+		um := this.userManager
+		err := um.SetPassword(name, password)
+
+		/*
+		 * Check if password has been set.
+		 */
+		if err != nil {
+			msg := err.Error()
+			reason := fmt.Sprintf("Failed to set password: %s", msg)
+
+			/*
+			 * Indicate failure.
+			 */
+			wr = communication.WebResponseStruct{
+				Success: false,
+				Reason:  reason,
+			}
+
+		} else {
+			sm := this.sessionManager
+			sm.InvalidateByName(name)
+			err = this.syncUserDB()
+
+			/*
+			 * Check if something went wrong.
+			 */
+			if err != nil {
+				msg := err.Error()
+
+				/*
+				 * Indicate failure.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: false,
+					Reason:  msg,
+				}
+
+			} else {
+
+				/*
+				 * Indicate success.
+				 */
+				wr = communication.WebResponseStruct{
+					Success: true,
+					Reason:  "",
+				}
+
+			}
+
+		}
+
+		mimeType, buffer := this.createJSON(wr)
 
 		/*
 		 * Create HTTP response.
@@ -2503,13 +3845,13 @@ func (this *controllerStruct) getTileHandler(request webserver.HttpRequest) webs
 
 		} else {
 			xIn := request.Params["x"]
-			x64, _ := strconv.ParseUint(xIn, 10, 32)
+			x64, _ := strconv.ParseUint(xIn, BASE_DECIMAL, 32)
 			x := uint32(x64)
 			yIn := request.Params["y"]
-			y64, _ := strconv.ParseUint(yIn, 10, 32)
+			y64, _ := strconv.ParseUint(yIn, BASE_DECIMAL, 32)
 			y := uint32(y64)
 			zIn := request.Params["z"]
-			z64, _ := strconv.ParseUint(zIn, 10, 8)
+			z64, _ := strconv.ParseUint(zIn, BASE_DECIMAL, 8)
 			z := uint8(z64)
 			tileId := tile.CreateId(z, x, y)
 			tileUtil := this.tileUtil
@@ -3347,7 +4689,7 @@ func (this *controllerStruct) removeActivityHandler(request webserver.HttpReques
 	} else {
 		wr := communication.WebResponseStruct{}
 		revisionIn := request.Params["revision"]
-		revision, err := strconv.ParseUint(revisionIn, 10, 64)
+		revision, err := strconv.ParseUint(revisionIn, BASE_DECIMAL, 64)
 
 		/*
 		 * Check if revision could be parsed.
@@ -3364,7 +4706,7 @@ func (this *controllerStruct) removeActivityHandler(request webserver.HttpReques
 
 		} else {
 			idIn := request.Params["id"]
-			id64, err := strconv.ParseUint(idIn, 10, 32)
+			id64, err := strconv.ParseUint(idIn, BASE_DECIMAL, 32)
 
 			/*
 			 * Check if ID could be parsed.
@@ -3519,7 +4861,7 @@ func (this *controllerStruct) replaceActivityHandler(request webserver.HttpReque
 	} else {
 		wr := communication.WebResponseStruct{}
 		revisionIn := request.Params["revision"]
-		revision, err := strconv.ParseUint(revisionIn, 10, 64)
+		revision, err := strconv.ParseUint(revisionIn, BASE_DECIMAL, 64)
 
 		/*
 		 * Check if revision could be parsed.
@@ -3536,7 +4878,7 @@ func (this *controllerStruct) replaceActivityHandler(request webserver.HttpReque
 
 		} else {
 			idIn := request.Params["id"]
-			id64, err := strconv.ParseUint(idIn, 10, 32)
+			id64, err := strconv.ParseUint(idIn, BASE_DECIMAL, 32)
 
 			/*
 			 * Check if ID could be parsed.
@@ -3592,7 +4934,7 @@ func (this *controllerStruct) replaceActivityHandler(request webserver.HttpReque
 					 * Parse running step count.
 					 */
 					if runningStepCountIn != "" {
-						runningStepCount, errRunningStepCount = strconv.ParseUint(runningStepCountIn, 10, 64)
+						runningStepCount, errRunningStepCount = strconv.ParseUint(runningStepCountIn, BASE_DECIMAL, 64)
 					}
 
 					runningEnergyKJIn := request.Params["runningenergykj"]
@@ -3603,7 +4945,7 @@ func (this *controllerStruct) replaceActivityHandler(request webserver.HttpReque
 					 * Parse running energy.
 					 */
 					if runningEnergyKJIn != "" {
-						runningEnergyKJ, errRunningEnergyKJ = strconv.ParseUint(runningEnergyKJIn, 10, 64)
+						runningEnergyKJ, errRunningEnergyKJ = strconv.ParseUint(runningEnergyKJIn, BASE_DECIMAL, 64)
 					}
 
 					cyclingDurationIn := request.Params["cyclingduration"]
@@ -3626,7 +4968,7 @@ func (this *controllerStruct) replaceActivityHandler(request webserver.HttpReque
 					 * Parse cycling energy.
 					 */
 					if cyclingEnergyKJIn != "" {
-						cyclingEnergyKJ, errCyclingEnergyKJ = strconv.ParseUint(cyclingEnergyKJIn, 10, 64)
+						cyclingEnergyKJ, errCyclingEnergyKJ = strconv.ParseUint(cyclingEnergyKJIn, BASE_DECIMAL, 64)
 					}
 
 					otherEnergyKJIn := request.Params["otherenergykj"]
@@ -3637,7 +4979,7 @@ func (this *controllerStruct) replaceActivityHandler(request webserver.HttpReque
 					 * Parse other energy.
 					 */
 					if otherEnergyKJIn != "" {
-						otherEnergyKJ, errOtherEnergyKJ = strconv.ParseUint(otherEnergyKJIn, 10, 64)
+						otherEnergyKJ, errOtherEnergyKJ = strconv.ParseUint(otherEnergyKJIn, BASE_DECIMAL, 64)
 					}
 
 					/*
@@ -3868,11 +5210,11 @@ func (this *controllerStruct) renderHandler(request webserver.HttpRequest) webse
 
 	} else {
 		xresIn := request.Params["xres"]
-		xres64, _ := strconv.ParseUint(xresIn, 10, 16)
+		xres64, _ := strconv.ParseUint(xresIn, BASE_DECIMAL, 16)
 		xres := uint32(xres64)
 		xres64 = uint64(xres)
 		yresIn := request.Params["yres"]
-		yres64, _ := strconv.ParseUint(yresIn, 10, 16)
+		yres64, _ := strconv.ParseUint(yresIn, BASE_DECIMAL, 16)
 		yres := uint32(yres64)
 		yres64 = uint64(yres)
 		resolution := xres64 * yres64
@@ -3921,7 +5263,7 @@ func (this *controllerStruct) renderHandler(request webserver.HttpRequest) webse
 			yposIn := request.Params["ypos"]
 			ypos, _ := strconv.ParseFloat(yposIn, 64)
 			zoomIn := request.Params["zoom"]
-			zoom, _ := strconv.ParseUint(zoomIn, 10, 8)
+			zoom, _ := strconv.ParseUint(zoomIn, BASE_DECIMAL, 8)
 			zoomFloat := float64(zoom)
 			zoomExp := -0.2 * zoomFloat
 			zoomFac := math.Pow(2.0, zoomExp)
@@ -3931,7 +5273,7 @@ func (this *controllerStruct) renderHandler(request webserver.HttpRequest) webse
 			maxTime, _ := filter.ParseTime(maxTimeIn, true, true)
 			fgColor := request.Params["fgcolor"]
 			spreadIn := request.Params["spread"]
-			spread64, _ := strconv.ParseUint(spreadIn, 10, 8)
+			spread64, _ := strconv.ParseUint(spreadIn, BASE_DECIMAL, 8)
 			spread := uint8(spread64)
 			flt := filter.Filter(nil)
 			minTimeIsZero := minTime.IsZero()
@@ -4126,7 +5468,7 @@ func (this *controllerStruct) submitCoordinatesHandler(request webserver.HttpReq
 	timeString := request.Params["time"]
 	latitudeString := request.Params["latitude"]
 	longitudeString := request.Params["longitude"]
-	deviceToken, errDeviceToken := strconv.ParseUint(deviceTokenString, 16, 64)
+	deviceToken, errDeviceToken := strconv.ParseUint(deviceTokenString, BASE_HEX, 64)
 	um := this.userManager
 	perm, errPerm := um.HasPermission(name, "geodb-write")
 	tokenValid, errToken := um.HasDeviceToken(name, deviceToken)
@@ -4431,20 +5773,40 @@ func (this *controllerStruct) dispatch(request webserver.HttpRequest) webserver.
 	switch cgi {
 	case "add-activity":
 		response = this.addActivityHandler(request)
+	case "admin-add-permission":
+		response = this.adminAddPermissionHandler(request)
+	case "admin-add-public-key":
+		response = this.adminAddPublicKeyHandler(request)
+	case "admin-create-user":
+		response = this.adminCreateUserHandler(request)
+	case "admin-create-device-token":
+		response = this.adminCreateDeviceTokenHandler(request)
 	case "admin-get-device-tokens":
-		response = this.adminGetDeviceTokens(request)
+		response = this.adminGetDeviceTokensHandler(request)
 	case "admin-get-permissions":
-		response = this.adminGetPermissions(request)
+		response = this.adminGetPermissionsHandler(request)
 	case "admin-get-public-key":
-		response = this.adminGetPublicKey(request)
+		response = this.adminGetPublicKeyHandler(request)
 	case "admin-get-public-keys":
-		response = this.adminGetPublicKeys(request)
+		response = this.adminGetPublicKeysHandler(request)
 	case "admin-get-users":
-		response = this.adminGetUsers(request)
+		response = this.adminGetUsersHandler(request)
 	case "admin-has-device-token":
-		response = this.adminHasDeviceToken(request)
+		response = this.adminHasDeviceTokenHandler(request)
 	case "admin-has-permission":
-		response = this.adminHasPermission(request)
+		response = this.adminHasPermissionHandler(request)
+	case "admin-remove-device-token":
+		response = this.adminRemoveDeviceTokenHandler(request)
+	case "admin-remove-password":
+		response = this.adminRemovePasswordHandler(request)
+	case "admin-remove-permission":
+		response = this.adminRemovePermissionHandler(request)
+	case "admin-remove-public-key":
+		response = this.adminRemovePublicKeyHandler(request)
+	case "admin-remove-user":
+		response = this.adminRemoveUserHandler(request)
+	case "admin-set-password":
+		response = this.adminSetPasswordHandler(request)
 	case "auth-logout":
 		response = this.authLogoutHandler(request)
 	case "auth-request":
@@ -4703,38 +6065,6 @@ func (this *controllerStruct) interpret(args []string) {
 
 			}
 
-		case "clear-password":
-
-			/*
-			 * Check number of arguments.
-			 */
-			if numArgs != 2 {
-				fmt.Printf("Command '%s' expects 1 additional argument: name\n", cmd)
-			} else {
-				name := args[1]
-				err := umgr.SetPassword(name, "")
-
-				/*
-				 * Check if something went wrong.
-				 */
-				if err != nil {
-					msg := err.Error()
-					fmt.Printf("Command '%s' failed: %s\n", cmd, msg)
-				} else {
-					err = this.syncUserDB()
-
-					/*
-					 * Check if something went wrong.
-					 */
-					if err != nil {
-						msg := err.Error()
-						fmt.Printf("%s\n", msg)
-					}
-
-				}
-
-			}
-
 		case "create-device-token":
 
 			/*
@@ -4871,7 +6201,7 @@ func (this *controllerStruct) interpret(args []string) {
 			} else {
 				name := args[1]
 				tokenString := args[2]
-				token, err := strconv.ParseUint(tokenString, 16, 64)
+				token, err := strconv.ParseUint(tokenString, BASE_HEX, 64)
 
 				/*
 				 * Check if token could be parsed.
@@ -5124,7 +6454,7 @@ func (this *controllerStruct) interpret(args []string) {
 			} else {
 				name := args[1]
 				tokenString := args[2]
-				token, err := strconv.ParseUint(tokenString, 16, 64)
+				token, err := strconv.ParseUint(tokenString, BASE_HEX, 64)
 
 				/*
 				 * Check if token could be parsed.
@@ -5152,6 +6482,38 @@ func (this *controllerStruct) interpret(args []string) {
 							fmt.Printf("%s\n", msg)
 						}
 
+					}
+
+				}
+
+			}
+
+		case "remove-password":
+
+			/*
+			 * Check number of arguments.
+			 */
+			if numArgs != 2 {
+				fmt.Printf("Command '%s' expects 1 additional argument: name\n", cmd)
+			} else {
+				name := args[1]
+				err := umgr.RemovePassword(name, false)
+
+				/*
+				 * Check if something went wrong.
+				 */
+				if err != nil {
+					msg := err.Error()
+					fmt.Printf("Command '%s' failed: %s\n", cmd, msg)
+				} else {
+					err = this.syncUserDB()
+
+					/*
+					 * Check if something went wrong.
+					 */
+					if err != nil {
+						msg := err.Error()
+						fmt.Printf("%s\n", msg)
 					}
 
 				}
@@ -5201,7 +6563,7 @@ func (this *controllerStruct) interpret(args []string) {
 			} else {
 				name := args[1]
 				idxString := args[2]
-				idx, err := strconv.ParseUint(idxString, 10, 64)
+				idx, err := strconv.ParseUint(idxString, BASE_DECIMAL, 64)
 
 				/*
 				 * Check if index could be parsed.
@@ -5210,7 +6572,7 @@ func (this *controllerStruct) interpret(args []string) {
 					msg := err.Error()
 					fmt.Printf("Error parsing index: %s\n", msg)
 				} else {
-					err := umgr.RemovePublicKey(name, idx)
+					err := umgr.RemovePublicKey(name, idx, false)
 
 					/*
 					 * Check if public key could be removed.
@@ -5244,7 +6606,7 @@ func (this *controllerStruct) interpret(args []string) {
 				fmt.Printf("Command '%s' expects 1 additional argument: name\n", cmd)
 			} else {
 				name := args[1]
-				err := umgr.RemoveUser(name)
+				err := umgr.RemoveUser(name, false)
 
 				/*
 				 * Check if something went wrong.
@@ -5310,7 +6672,7 @@ func (this *controllerStruct) interpret(args []string) {
 			} else {
 				name := args[1]
 				idxString := args[2]
-				idx, err := strconv.ParseUint(idxString, 10, 64)
+				idx, err := strconv.ParseUint(idxString, BASE_DECIMAL, 64)
 
 				/*
 				 * Check if index could be parsed.

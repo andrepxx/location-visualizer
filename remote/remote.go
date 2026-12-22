@@ -64,13 +64,23 @@ type webTokenStruct struct {
  * An authenticated session on a remote host.
  */
 type Session interface {
+	AdminAddPermission(user string, permission string) (io.ReadCloser, error)
+	AdminAddPublicKey(user string, description string, pemData []byte) (io.ReadCloser, error)
+	AdminCreateDeviceToken(user string, description string) (io.ReadCloser, error)
+	AdminCreateUser(name string) (io.ReadCloser, error)
 	AdminGetDeviceTokens(user string) (io.ReadCloser, error)
 	AdminGetPermissions(user string) (io.ReadCloser, error)
-	AdminGetPublicKey(user string, id uint64) (io.ReadCloser, error)
+	AdminGetPublicKey(user string, idx uint64) (io.ReadCloser, error)
 	AdminGetPublicKeys(user string) (io.ReadCloser, error)
 	AdminGetUsers() (io.ReadCloser, error)
+	AdminRemoveDeviceToken(user string, deviceToken uint64) (io.ReadCloser, error)
+	AdminRemovePassword(user string) (io.ReadCloser, error)
+	AdminRemovePermission(user string, permission string) (io.ReadCloser, error)
+	AdminRemovePublicKey(user string, idx uint64) (io.ReadCloser, error)
+	AdminRemoveUser(user string) (io.ReadCloser, error)
 	AdminHasDeviceToken(user string, deviceToken uint64) (io.ReadCloser, error)
 	AdminHasPermission(user string, permission string) (io.ReadCloser, error)
+	AdminSetPassword(user string, password string) (io.ReadCloser, error)
 	ExportActivityCsv() (io.ReadCloser, error)
 	ExportGeodata(format string) (io.ReadCloser, error)
 	ImportGeodata(format string, strategy string, data io.ReadSeekCloser) (io.ReadCloser, error)
@@ -83,6 +93,168 @@ type Session interface {
 type sessionStruct struct {
 	connection *connectionStruct
 	token      [SIZE_KEY_BYTES]byte
+}
+
+/*
+ * Adds a permission to an existing user account.
+ */
+func (this *sessionStruct) AdminAddPermission(name string, permission string) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-add-permission")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		requestData.Set("permission", permission)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Adds a public key to an existing user account.
+ */
+func (this *sessionStruct) AdminAddPublicKey(name string, description string, pemData []byte) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		pemDataString := string(pemData)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-add-public-key")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		requestData.Set("description", description)
+		requestData.Set("pemdata", pemDataString)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Creates a device token for a user with a given description. The returned
+ * io.ReadCloser provides information about the created device token.
+ */
+func (this *sessionStruct) AdminCreateDeviceToken(name string, description string) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-create-device-token")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		requestData.Set("description", description)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Creates a new user with a given name.
+ */
+func (this *sessionStruct) AdminCreateUser(name string) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-create-user")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
 }
 
 /*
@@ -369,6 +541,247 @@ func (this *sessionStruct) AdminHasPermission(name string, permission string) (i
 }
 
 /*
+ * Removes a device token from an existing user.
+ */
+func (this *sessionStruct) AdminRemoveDeviceToken(name string, deviceToken uint64) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		deviceTokenString := fmt.Sprintf("%016x", deviceToken)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-remove-device-token")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		requestData.Set("devicetoken", deviceTokenString)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Removes password information from an existing user, disabling
+ * password-based login.
+ */
+func (this *sessionStruct) AdminRemovePassword(name string) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-remove-password")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Removes a permission from an existing user.
+ */
+func (this *sessionStruct) AdminRemovePermission(name string, permission string) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-remove-permission")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		requestData.Set("permission", permission)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Removes a public key from an existing user.
+ */
+func (this *sessionStruct) AdminRemovePublicKey(name string, id uint64) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		idString := fmt.Sprintf("%d", id)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-remove-public-key")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		requestData.Set("id", idString)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Removes a user account.
+ */
+func (this *sessionStruct) AdminRemoveUser(name string) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-remove-user")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Sets the password of a user.
+ */
+func (this *sessionStruct) AdminSetPassword(name string, password string) (io.ReadCloser, error) {
+	result := io.ReadCloser(nil)
+	errResult := error(nil)
+	connection := this.connection
+
+	/*
+	 * Check if session is still established.
+	 */
+	if connection == nil {
+		errResult = fmt.Errorf("%s", "No established session")
+	} else {
+		enc := base64.StdEncoding
+		token := this.token
+		tokenSlice := token[:]
+		encodedToken := enc.EncodeToString(tokenSlice)
+		requestData := url.Values{}
+		requestData.Set("cgi", "admin-set-password")
+		requestData.Set("token", encodedToken)
+		requestData.Set("name", name)
+		requestData.Set("password", password)
+		response, err := connection.request(requestData, CONTENT_TYPE_JSON)
+
+		/*
+		 * Check if an error occured during the request.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Error during TLS request: %s", msg)
+		} else {
+			result = response
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
  * Provides an io.ReadCloser exporting activities as CSV.
  */
 func (this *sessionStruct) ExportActivityCsv() (io.ReadCloser, error) {
@@ -560,7 +973,6 @@ func (this *sessionStruct) Logout() error {
 						if !success {
 							reason := responseStruct.Reason
 							errResult = fmt.Errorf("Error during logout: %s", reason)
-							fmt.Printf("%s", string(responseData)) // DEBUG!
 						} else {
 							this.connection = nil
 							this.token = [64]byte{}
