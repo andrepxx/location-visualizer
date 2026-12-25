@@ -4,11 +4,21 @@
 
 A lightweight geographic information system (GIS) for collecting, managing, processing and visualizing location and activity data on your own infrastructure. Deployments range from local, single-user installations to large-scale systems serving multiple users and distributed data sources.
 
-Location data can be imported and exported in a variety of formats, including OpenGeoDB, CSV (RFC 4180), GPX and Records JSON (e. g. from Google Takeout). It is stored efficiently in a local database using the OpenGeoDB binary data format. Locations can be cleansed through operations like sorting and duplicate removal, and annotated with metadata such as timestamps, body weight, distances travelled, step counts, and energy expenditure. The resulting data can be explored on an interactive map, which supports mouse and scroll wheel navigation on computers and touch input on mobile devices, and exported for further analysis.
+**Key capabilities**
 
-In addition to processing existing datasets, *location-visualizer* supports streaming live data from sensors deployed in the field and from other applications using token-based authentication. It integrates with external map services, particularly OpenStreetMap, and provides a web-based user interface alongside a native command-line client for remote administration and automated workflows.
+- **Broad interoperability:** Import and export location datasets across *OpenGeoDB*, *CSV* (RFC 4180), *GPX*, and *Records JSON* (e.g. from Google Takeout). Open protocols and APIs enable both system-level and external client integration.
 
-The application supports multiple users with fine-grained permissions and challenge-response authentication using passwords and / or public-key cryptography.
+- **High-performance local storage:** Store location data efficiently in a local database using the OpenGeoDB format.
+
+- **Data cleansing and activity metadata:** Cleanse datasets through built-in sorting and deduplication, and annotate records with rich metadata including timestamps, body weight, distances travelled, step counts, and energy expenditure.
+
+- **Interactive map and OSM integration:** Integrate with external map services - particularly *OpenStreetMap* - and explore data visually with mouse and scroll-wheel navigation on desktop or touch gestures on mobile devices.
+
+- **Sensor integration and live telemetry:** Stream live measurements from field sensors and third-party applications using isolated device tokens, and inspect real-time sensor data directly in the web interface.
+
+- **Multi-user and cryptographic security:** Support multiple users with fine-grained permissions, TLS 1.3 transport encryption, and challenge-response authentication using passwords and / or public-key cryptography via RSA-PSS.
+
+- **Web UI and native CLI administration:** Manage data through a browser-based interface or use the native command-line client for automated workflows and online user, permission, and key management.
 
 ## Screenshots
 
@@ -25,6 +35,12 @@ Screenshot of *location-visualizer* client running on an Android device during a
 Screenshot of `systemctl status` command showing an instance of *location-visualizer* running as a service on a Linux server
 
 ![Screenshot Linux server](doc/screenshots/screenshot-linux-systemd.png)
+
+## Tutorials
+
+The rest of this document is structured like a reference manual or quick-start guide, similar to what you would expect from a *manpage*.
+
+If you'd like to follow a more hands-on, example-driven approach, consider taking a look at our [tutorials](doc/tutorials.md).
 
 ## Building the software
 
