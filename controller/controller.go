@@ -6775,6 +6775,7 @@ func (this *controllerStruct) runServer() {
 		signal.Notify(c, syscall.SIGINT, syscall.SIGTERM)
 		<-c
 		fmt.Printf("%s\n", "Exiting ...")
+		server.Shutdown()
 	}
 
 }
