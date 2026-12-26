@@ -53,6 +53,24 @@ type Token interface {
 }
 
 /*
+ * Data structure representing statistics about sessions.
+ */
+type statisticsStruct struct {
+	active   uint64
+	expired  uint64
+	resident uint64
+}
+
+/*
+ * Statistics about sessions.
+ */
+type Statistics interface {
+	Active() uint64
+	Expired() uint64
+	Resident() uint64
+}
+
+/*
  * Data structure representing an authenticated session.
  */
 type sessionStruct struct {
@@ -82,6 +100,7 @@ type Manager interface {
 	InvalidateByName(name string)
 	ResponseHash(name string, response []byte) (Token, error)
 	ResponseSignature(name string, response []byte) (Token, error)
+	Statistics() Statistics
 	Terminate(token Token) error
 	UserName(token Token) (string, error)
 }
@@ -105,6 +124,30 @@ func (this *challengeStruct) Salt() [LENGTH]byte {
  */
 func (this *tokenStruct) Token() [LENGTH]byte {
 	return this.token
+}
+
+/*
+ * Returns the number of active sessions.
+ */
+func (this *statisticsStruct) Active() uint64 {
+	result := this.active
+	return result
+}
+
+/*
+ * Returns the number of expired sessions that are still resident.
+ */
+func (this *statisticsStruct) Expired() uint64 {
+	result := this.expired
+	return result
+}
+
+/*
+ * Returns the number of total resident sessions.
+ */
+func (this *statisticsStruct) Resident() uint64 {
+	result := this.resident
+	return result
 }
 
 /*
@@ -486,6 +529,49 @@ func (this *managerStruct) Terminate(token Token) error {
 
 	this.mutex.Unlock()
 	return errResult
+}
+
+/*
+ * Generates session statistics.
+ */
+func (this *managerStruct) Statistics() Statistics {
+	this.mutex.RLock()
+	sessions := this.sessions
+	sessionCount := len(sessions)
+	numSessionsResident := uint64(sessionCount)
+	numSessionsActive := uint64(0)
+	numSessionsExpired := uint64(0)
+
+	/*
+	 * Iterate over all resident sessions.
+	 */
+	for idx := uint64(0); idx < numSessionsResident; idx++ {
+		idxSigned := int64(idx)
+		state, _ := this.refreshOrExpire(idxSigned)
+
+		/*
+		 * Check if session should be expired or kept active.
+		 */
+		if state == SESSION_EXPIRE {
+			numSessionsExpired++
+		} else {
+			numSessionsActive++
+		}
+
+	}
+
+	this.mutex.RUnlock()
+
+	/*
+	 * Create statistics.
+	 */
+	stats := statisticsStruct{
+		active:   numSessionsActive,
+		expired:  numSessionsExpired,
+		resident: numSessionsResident,
+	}
+
+	return &stats
 }
 
 /*

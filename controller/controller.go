@@ -34,6 +34,7 @@ import (
 	"github.com/andrepxx/location-visualizer/live"
 	lmath "github.com/andrepxx/location-visualizer/math"
 	"github.com/andrepxx/location-visualizer/meta"
+	"github.com/andrepxx/location-visualizer/prometheus"
 	lsync "github.com/andrepxx/location-visualizer/sync"
 	"github.com/andrepxx/location-visualizer/tile"
 	"github.com/andrepxx/location-visualizer/tile/tiledb"
@@ -50,18 +51,19 @@ import (
  * Constants for the controller.
  */
 const (
-	ARCHIVE_TIME_STAMP                     = "20060102-150405"
-	BASE_DECIMAL                           = 10
-	BASE_HEX                               = 16
-	CONFIG_PATH                            = "config/config.json"
-	DECIMAL_PLACES_COORDINATES             = 7
-	LOCATION_BLOCK_SIZE                    = 8192
-	PERMISSIONS_ACTIVITYDB     os.FileMode = 0644
-	PERMISSIONS_IMAGEDB        os.FileMode = 0644
-	PERMISSIONS_INDEXDB        os.FileMode = 0644
-	PERMISSIONS_USERDB         os.FileMode = 0644
-	PERMISSIONS_LOCATIONDB     os.FileMode = 0644
-	TIMESTAMP_FORMAT                       = "2006-01-02T15:04:05.000Z07:00"
+	ARCHIVE_TIME_STAMP                           = "20060102-150405"
+	BASE_DECIMAL                                 = 10
+	BASE_HEX                                     = 16
+	CONFIG_PATH                                  = "config/config.json"
+	CONTENT_TYPE_PROMETHEUS_RESPONSE             = "text/plain; version=0.0.4; charset=utf-8"
+	DECIMAL_PLACES_COORDINATES                   = 7
+	LOCATION_BLOCK_SIZE                          = 8192
+	PERMISSIONS_ACTIVITYDB           os.FileMode = 0644
+	PERMISSIONS_IMAGEDB              os.FileMode = 0644
+	PERMISSIONS_INDEXDB              os.FileMode = 0644
+	PERMISSIONS_USERDB               os.FileMode = 0644
+	PERMISSIONS_LOCATIONDB           os.FileMode = 0644
+	TIMESTAMP_FORMAT                             = "2006-01-02T15:04:05.000Z07:00"
 )
 
 /*
@@ -221,15 +223,16 @@ type tileDbConfigStruct struct {
  * The configuration for the controller.
  */
 type configStruct struct {
-	ActivityDB    string
-	Limits        limitsStruct
-	LocationDB    string
-	MapServer     string
-	SessionExpiry string
-	TileDB        tileDbConfigStruct
-	UseMap        bool
-	UserDB        string
-	WebServer     webserver.Config
+	ActivityDB     string
+	Limits         limitsStruct
+	LocationDB     string
+	MapServer      string
+	PrometheusPort string
+	SessionExpiry  string
+	TileDB         tileDbConfigStruct
+	UseMap         bool
+	UserDB         string
+	WebServer      webserver.Config
 }
 
 /*
@@ -6725,6 +6728,71 @@ func (this *controllerStruct) interpret(args []string) {
 func (this *controllerStruct) runServer() {
 	cfg := this.config
 	serverCfg := cfg.WebServer
+	serverName := serverCfg.Name
+	prometheusPort := cfg.PrometheusPort
+	prometheusServer := webserver.WebServer(nil)
+
+	/*
+	 * Create Prometheus server is port is provided.
+	 */
+	if prometheusPort != "" {
+
+		/*
+		 * Configuration for the Prometheus server.
+		 */
+		prometheusServerCfg := webserver.Config{
+			Index:       "/metrics",
+			Name:        serverName,
+			Port:        prometheusPort,
+			TLSDisabled: true,
+		}
+
+		prometheusServer = webserver.CreateWebServer(prometheusServerCfg)
+
+		/*
+		 * Check if we got a Prometheus server.
+		 */
+		if prometheusServer == nil {
+			fmt.Printf("%s\n", "Prometheus server did not enter message loop.")
+		}
+
+		prometheusRequests := prometheusServer.RegisterCgi("/metrics")
+		prometheusServer.Run()
+
+		/*
+		 * A worker processing Prometheus requests.
+		 */
+		prometheusWorker := func(requests <-chan webserver.HttpRequest) {
+			sessionManager := this.sessionManager
+			gatherer := prometheus.CreateGatherer(sessionManager)
+
+			/*
+			 * This is the actual message pump.
+			 */
+			for request := range requests {
+				stats := gatherer.Gather()
+				serializer := stats.Serialize()
+				fd := io.NopCloser(serializer)
+
+				/*
+				 * Create Prometheus HTTP response.
+				 */
+				response := webserver.HttpResponse{
+					Header:            map[string]string{"Content-type": CONTENT_TYPE_PROMETHEUS_RESPONSE},
+					StatusCode:        http.StatusOK,
+					ContentReadCloser: fd,
+				}
+
+				respond := request.Respond
+				respond <- response
+			}
+
+		}
+
+		go prometheusWorker(prometheusRequests)
+		fmt.Printf("Prometheus interface ready: %s://localhost:%s/\n", "http", prometheusPort)
+	}
+
 	server := webserver.CreateWebServer(serverCfg)
 
 	/*
@@ -6739,15 +6807,16 @@ func (this *controllerStruct) runServer() {
 		port := serverCfg.TLSPort
 		tlsDisabled := serverCfg.TLSDisabled
 
+		/*
+		 * If TLS should be disabled, bind to HTTP port.
+		 */
 		if tlsDisabled {
 			protocol = "http"
 			port = serverCfg.Port
 		}
 
-		fmt.Printf("Web interface ready: %s://localhost:%s/\n", protocol, port)
-
 		/*
-		 * A worker processing HTTP requests.
+		 * A worker processing API requests.
 		 */
 		worker := func(requests <-chan webserver.HttpRequest) {
 
@@ -6771,11 +6840,20 @@ func (this *controllerStruct) runServer() {
 			go worker(requests)
 		}
 
+		fmt.Printf("Web interface ready: %s://localhost:%s/\n", protocol, port)
 		c := make(chan os.Signal, 1)
 		signal.Notify(c, syscall.SIGINT, syscall.SIGTERM)
 		<-c
 		fmt.Printf("%s\n", "Exiting ...")
 		server.Shutdown()
+
+		/*
+		 * Shut down Prometheus server.
+		 */
+		if prometheusServer != nil {
+			prometheusServer.Shutdown()
+		}
+
 	}
 
 }
