@@ -399,7 +399,7 @@ All "routine" administrative capabilities can be performed on a running instance
 
 **Permissions management:**
 
-- Granting and revoking permissions: `admin-add-permision` / `admin-remove-permission`
+- Granting and revoking permissions: `admin-add-permission` / `admin-remove-permission`
 - Checking permissions: `admin-list-permissions` / `admin-has-permission`
 
 **Password management:**

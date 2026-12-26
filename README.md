@@ -452,7 +452,7 @@ Command overview:
 
 Observability is provided by a *Prometheus* endpoint exposing different metrics on port 8081. The exposed metrics may change over time.
 
-In case observability is not desired - e. g. to save a port allocation or for data protectoin, in case the port cannot be blocked by a firewall - the endpoint can be disabled by setting `"PrometheusPort": "",` in `config/config.json`.
+In case observability is not desired - e. g. to save a port allocation or for data protection, in case the port cannot be blocked by a firewall - the endpoint can be disabled by setting `"PrometheusPort": "",` in `config/config.json`.
 
 ## Q and A
 
