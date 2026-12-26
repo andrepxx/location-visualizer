@@ -525,6 +525,46 @@ function UI() {
 	};
 
 	/*
+	 * Attaches a quantized wheel handler to a DOM element.
+	 */
+	this.attachQuantizedWheelHandler = function(elem, callback) {
+		let accumulator = 0.0;
+
+		/*
+		 * The event handler.
+		 */
+		const handler = function(e) {
+			e.preventDefault();
+			const deltaMode = e.deltaMode;
+
+			/*
+			 * If the browser reports lines or pages, we can call the callback
+			 * immediately. If it reports pixels, we have to cumulate.
+			 */
+			if (deltaMode !== 0) {
+				accumulator = 0.0;
+				callback(e);
+			} else {
+				const deltaY = e.deltaY;
+				accumulator += deltaY;
+				const absolute = Math.abs(accumulator);
+
+				/*
+				 * If we are above a threshold, fire event.
+				 */
+				if (absolute >= 66) {
+					accumulator = 0.0;
+					callback(e);
+				}
+
+			}
+
+		};
+
+		elem.addEventListener('wheel', handler);
+	}
+
+	/*
 	 * Creates a generic UI element container with a label.
 	 */
 	this.createElement = function(labelCaption, labelWidth) {
@@ -4177,13 +4217,13 @@ function Handler() {
 		cvs.addEventListener('mousedown', self.mouseDown);
 		cvs.addEventListener('mouseup', self.mouseUp);
 		cvs.addEventListener('mousemove', self.mouseMove);
-		cvs.addEventListener('wheel', self.scroll);
 		cvs.addEventListener('touchstart', self.touchStart);
 		cvs.addEventListener('touchmove', self.touchMove);
 		cvs.addEventListener('touchend', self.touchEnd);
 		cvs.addEventListener('touchcancel', self.touchCancel);
 		window.addEventListener('resize', self.resize);
 		div.appendChild(cvs);
+		ui.attachQuantizedWheelHandler(cvs, self.scroll);
 		ui.initializeSidebar();
 		ui.initializeGeoDB();
 		ui.initializeLogin(self.loginSuccessful);
