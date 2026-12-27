@@ -10,6 +10,7 @@
 
 	"LocationDB": "data/locations.geodb",
 	"MapServer": "",
+	"PrometheusPort": "8081",
 	"SessionExpiry": "2h",
 
 	"TileDB": {
@@ -21,7 +22,7 @@
 	"UserDB": "data/userdb.json",
 
 	"WebServer": {
-		"Name": "location-visualizer/1.17.4",
+		"Name": "location-visualizer/1.17.5",
 		"Port": "8080",
 		"TLSDisabled": false,
 		"TLSPort": "8443",
