@@ -140,7 +140,7 @@ func (this *statisticsStruct) Serialize() io.Reader {
 	this.writeUint64(target, "app_sessions_expired", "Number of expired sessions still resident", expiredSessions)
 	this.writeUint64(target, "app_sessions_resident", "Number of resident sessions (active or expired)", residentSessions)
 
-	// TODO: Runtime statistics.
+	// Runtime statistics.
 	runtimeStats := this.runtime
 	runtimeStatsGoRoutines := runtimeStats.goRoutines
 	runtimeStatsHeapAllocBytes := runtimeStats.heapAllocBytes
