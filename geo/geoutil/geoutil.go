@@ -174,7 +174,7 @@ func (this *utilStruct) geoDBStats(db geodb.Database) (datasetStatsStruct, error
 	if db == nil {
 		return datasetStatsStruct{}, fmt.Errorf("%s", "Database is nil!")
 	} else {
-		locationCount := db.LocationCount()
+		locationCount, errDatabase := db.LocationCount()
 		ordered := true
 		orderedStrict := true
 		timestampEarliest := uint64(math.MaxUint64)
@@ -182,7 +182,6 @@ func (this *utilStruct) geoDBStats(db geodb.Database) (datasetStatsStruct, error
 		timestampOld := uint64(0)
 		locations := make([]geodb.Location, BLOCK_SIZE)
 		idx := uint32(0)
-		errDatabase := error(nil)
 
 		/*
 		 * Read until end or database error occurs.

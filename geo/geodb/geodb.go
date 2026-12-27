@@ -86,12 +86,13 @@ type Database interface {
 	Clear(hash []byte) (uint32, error)
 	Close()
 	Deduplicate() (uint32, error)
-	LocationCount() uint32
+	LocationCount() (uint32, error)
 	ReadLocations(offset uint32, target []Location) (uint32, error)
 	SerializeCSV() io.ReadCloser
 	SerializeJSON(pretty bool) io.ReadCloser
 	SerializeOpenGeoDB() io.ReadSeekCloser
 	SerializeXML(pretty bool) io.ReadCloser
+	Size() (uint64, error)
 	Sort() error
 }
 
@@ -564,11 +565,23 @@ func (this *databaseStruct) Deduplicate() (uint32, error) {
  *
  * This temporarily locks the database for read access.
  */
-func (this *databaseStruct) LocationCount() uint32 {
+func (this *databaseStruct) LocationCount() (uint32, error) {
+	result := uint32(0)
+	errResult := error(nil)
 	this.mutex.RLock()
-	result := this.locationCount
+	fd := this.fd
+
+	/*
+	 * Verify that database is not closed.
+	 */
+	if fd == nil {
+		errResult = fmt.Errorf("%s", "Database is already closed")
+	} else {
+		result = this.locationCount
+	}
+
 	this.mutex.RUnlock()
-	return result
+	return result, errResult
 }
 
 /*
@@ -841,6 +854,49 @@ func (this *databaseStruct) SerializeXML(pretty bool) io.ReadCloser {
 	}
 
 	return &s
+}
+
+/*
+ * Returns the size of the database in bytes.
+ */
+func (this *databaseStruct) Size() (uint64, error) {
+	result := uint64(0)
+	errResult := error(nil)
+	this.mutex.RLock()
+	fd := this.fd
+
+	/*
+	 * Verify that database is not closed.
+	 */
+	if fd == nil {
+		errResult = fmt.Errorf("%s", "Database is already closed")
+	} else {
+		fileSize, err := fd.Seek(0, io.SeekEnd)
+
+		/*
+		 * Check if an error occurred.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Failed to obtain file size: %s", msg)
+		} else {
+			result = uint64(fileSize)
+		}
+
+		_, err = fd.Seek(0, io.SeekStart)
+
+		/*
+		 * Check if an error occurred.
+		 */
+		if (err != nil) && (errResult == nil) {
+			msg := err.Error()
+			errResult = fmt.Errorf("Failed to seek to beginning of file: %s", msg)
+		}
+
+	}
+
+	this.mutex.RUnlock()
+	return result, errResult
 }
 
 /*

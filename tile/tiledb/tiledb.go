@@ -39,6 +39,7 @@ type ImageDatabase interface {
 	Close() error
 	Insert(buf []byte) (ImageHandle, error)
 	Open(handle ImageHandle) (tile.Image, error)
+	Size() (uint64, error)
 }
 
 /*
@@ -50,6 +51,7 @@ type IndexDatabase interface {
 	Insert(id tile.Id, metadata TileMetadata) error
 	Length() (uint64, error)
 	Search(id tile.Id) (uint64, bool)
+	Size() (uint64, error)
 	Sort() error
 }
 
@@ -784,6 +786,28 @@ func (this *imageDatabaseStruct) Open(handle ImageHandle) (tile.Image, error) {
 }
 
 /*
+ * Returns the size of the image database.
+ */
+func (this *imageDatabaseStruct) Size() (uint64, error) {
+	result := uint64(0)
+	errResult := error(nil)
+	this.mutex.RLock()
+	fd := this.fd
+
+	/*
+	 * Check if database is still open.
+	 */
+	if fd == nil {
+		errResult = fmt.Errorf("%s", "Image database is not open.")
+	} else {
+		result = this.size
+	}
+
+	this.mutex.RUnlock()
+	return result, errResult
+}
+
+/*
  * Creates an image database backed by Storage.
  */
 func CreateImageDatabase(fd Storage) (ImageDatabase, error) {
@@ -922,13 +946,57 @@ func (this *indexDatabaseStruct) writeEntry(fd Storage, idx uint64, entry *index
  * This function assumes that the database is locked for either reading or writing.
  */
 func (this *indexDatabaseStruct) numEntries(fd Storage) (uint64, error) {
+	result := uint64(0)
+	errResult := error(nil)
+	fileSize, err := this.size(fd)
+
+	/*
+	 * Check if an error occured.
+	 */
+	if err != nil {
+		errResult = err
+	} else {
+
+		/*
+		 * Check if file is too small.
+		 */
+		if fileSize < SIZE_MAGIC {
+			errResult = fmt.Errorf("%s", "File too small.")
+		} else {
+			fileSize64 := uint64(fileSize)
+			dataSize := fileSize64 - SIZE_MAGIC
+
+			/*
+			 * Check if data area size is a multiple of entry size.
+			 */
+			if (dataSize % SIZE_INDEXDB_ENTRY) != 0 {
+				errResult = fmt.Errorf("%s", "Size of data area is not a multiple of entry size.")
+			} else {
+				result = dataSize / SIZE_INDEXDB_ENTRY
+			}
+
+		}
+
+	}
+
+	return result, errResult
+}
+
+/*
+ * Returns number of bytes currently stored in storage.
+ *
+ * This function assumes that the database is locked for either reading or writing.
+ */
+func (this *indexDatabaseStruct) size(fd Storage) (uint64, error) {
+	result := uint64(0)
+	errResult := error(nil)
 	offsetSaved, err := fd.Seek(0, io.SeekCurrent)
 
 	/*
 	 * Check if we could get the current file offset.
 	 */
 	if err != nil {
-		return 0, fmt.Errorf("%s", "Failed to store current file offset.")
+		errResult = fmt.Errorf("%s", "Failed to store current file offset.")
 	} else {
 		fileSize, err := fd.Seek(0, io.SeekEnd)
 
@@ -936,9 +1004,9 @@ func (this *indexDatabaseStruct) numEntries(fd Storage) (uint64, error) {
 		 * Check if we could seek to the end of the file.
 		 */
 		if err != nil {
-			return 0, fmt.Errorf("%s", "Failed to seek to end of file.")
+			errResult = fmt.Errorf("%s", "Failed to seek to end of file.")
 		} else if fileSize < 0 {
-			return 0, fmt.Errorf("%s", "File size is negative.")
+			errResult = fmt.Errorf("%s", "File size is negative.")
 		} else {
 			offsetRestored, err := fd.Seek(offsetSaved, io.SeekStart)
 
@@ -946,31 +1014,18 @@ func (this *indexDatabaseStruct) numEntries(fd Storage) (uint64, error) {
 			 * Check if we could restore the file offset.
 			 */
 			if err != nil {
-				return 0, fmt.Errorf("%s", "Failed to restore file offset.")
+				errResult = fmt.Errorf("%s", "Failed to restore file offset.")
 			} else if offsetRestored != offsetSaved {
-				return 0, fmt.Errorf("%s", "Restored offset does not match saved offset.")
-			} else if fileSize < SIZE_MAGIC {
-				return 0, fmt.Errorf("%s", "File too small.")
+				errResult = fmt.Errorf("%s", "Restored offset does not match saved offset.")
 			} else {
-				fileSize64 := uint64(fileSize)
-				dataSize := fileSize64 - SIZE_MAGIC
-
-				/*
-				 * Check if data area size is a multiple of entry size.
-				 */
-				if (dataSize % SIZE_INDEXDB_ENTRY) != 0 {
-					return 0, fmt.Errorf("%s", "Size of data area is not a multiple of entry size.")
-				} else {
-					result := dataSize / SIZE_INDEXDB_ENTRY
-					return result, nil
-				}
-
+				result = uint64(fileSize)
 			}
 
 		}
 
 	}
 
+	return result, errResult
 }
 
 /*
@@ -1148,6 +1203,17 @@ func (this *indexDatabaseStruct) Search(id tile.Id) (uint64, bool) {
 	idx, found = index[id]
 	this.mutex.RUnlock()
 	return idx, found
+}
+
+/*
+ * Returns the size of the index database.
+ */
+func (this *indexDatabaseStruct) Size() (uint64, error) {
+	this.mutex.RLock()
+	fd := this.fd
+	result, err := this.size(fd)
+	this.mutex.RUnlock()
+	return result, err
 }
 
 /*

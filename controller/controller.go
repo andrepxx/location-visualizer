@@ -5308,51 +5308,61 @@ func (this *controllerStruct) renderHandler(request webserver.HttpRequest) webse
 			gu := geoutil.Create()
 			locationDB := this.locationDB
 			this.locationDBLock.RLock()
-			numDataPoints := locationDB.LocationCount()
+			numDataPoints, err := locationDB.LocationCount()
 
 			/*
-			 * Check if there is still data to read.
+			 * Verify that we could obtain location count.
 			 */
-			for offset < numDataPoints {
-				numLocationsRead, errRead := locationDB.ReadLocations(offset, dataRead)
+			if err != nil {
+				msg := err.Error()
+				fmt.Printf("Error obtaining number of locations from GeoDB database while rendering: %s\n", msg)
+			} else {
 
 				/*
-				 * Log database read errors.
+				 * Check if there is still data to read.
 				 */
-				if errRead != nil {
-					msg := errRead.Error()
-					fmt.Printf("Error reading from GeoDB database while rendering: %s\n", msg)
+				for offset < numDataPoints {
+					numLocationsRead, errRead := locationDB.ReadLocations(offset, dataRead)
+
+					/*
+					 * Log database read errors.
+					 */
+					if errRead != nil {
+						msg := errRead.Error()
+						fmt.Printf("Error reading from GeoDB database while rendering: %s\n", msg)
+					}
+
+					currentDataRead := dataRead[0:numLocationsRead]
+					numLocationsFiltered := filter.Apply(flt, currentDataRead, dataFiltered)
+					currentDataFiltered := dataFiltered[0:numLocationsFiltered]
+
+					/*
+					 * Render filtered data points.
+					 */
+					for i, elem := range currentDataFiltered {
+						latitudeE7 := elem.LatitudeE7
+						latitude := gu.DegreesE7ToRadians(latitudeE7)
+						longitudeE7 := elem.LongitudeE7
+						longitude := gu.DegreesE7ToRadians(longitudeE7)
+						locationsGeographic[i] = coordinates.CreateGeographic(longitude, latitude)
+					}
+
+					currentLocationsGeographic := locationsGeographic[0:numLocationsFiltered]
+					currentLocationsProjected := locationsProjected[0:numLocationsFiltered]
+					errProject := mercator.Forward(currentLocationsProjected, currentLocationsGeographic)
+
+					/*
+					 * Log projection errors.
+					 */
+					if errProject != nil {
+						msg := errProject.Error()
+						fmt.Printf("Error projecting data points while rendering: %s\n", msg)
+					}
+
+					scn.Aggregate(currentLocationsProjected)
+					offset += numLocationsRead
 				}
 
-				currentDataRead := dataRead[0:numLocationsRead]
-				numLocationsFiltered := filter.Apply(flt, currentDataRead, dataFiltered)
-				currentDataFiltered := dataFiltered[0:numLocationsFiltered]
-
-				/*
-				 * Render filtered data points.
-				 */
-				for i, elem := range currentDataFiltered {
-					latitudeE7 := elem.LatitudeE7
-					latitude := gu.DegreesE7ToRadians(latitudeE7)
-					longitudeE7 := elem.LongitudeE7
-					longitude := gu.DegreesE7ToRadians(longitudeE7)
-					locationsGeographic[i] = coordinates.CreateGeographic(longitude, latitude)
-				}
-
-				currentLocationsGeographic := locationsGeographic[0:numLocationsFiltered]
-				currentLocationsProjected := locationsProjected[0:numLocationsFiltered]
-				errProject := mercator.Forward(currentLocationsProjected, currentLocationsGeographic)
-
-				/*
-				 * Log projection errors.
-				 */
-				if errProject != nil {
-					msg := errProject.Error()
-					fmt.Printf("Error projecting data points while rendering: %s\n", msg)
-				}
-
-				scn.Aggregate(currentLocationsProjected)
-				offset += numLocationsRead
 			}
 
 			this.locationDBLock.RUnlock()
@@ -6728,6 +6738,7 @@ func (this *controllerStruct) interpret(args []string) {
 func (this *controllerStruct) runServer() {
 	cfg := this.config
 	serverCfg := cfg.WebServer
+	server := webserver.CreateWebServer(serverCfg)
 	serverName := serverCfg.Name
 	prometheusPort := cfg.PrometheusPort
 	prometheusServer := webserver.WebServer(nil)
@@ -6758,13 +6769,17 @@ func (this *controllerStruct) runServer() {
 
 		prometheusRequests := prometheusServer.RegisterCgi("/metrics")
 		prometheusServer.Run()
+		indexDb := this.indexDatabase
+		imageDb := this.imageDatabase
+		locationDb := this.locationDB
+		activityDb := this.activities
 
 		/*
 		 * A worker processing Prometheus requests.
 		 */
 		prometheusWorker := func(requests <-chan webserver.HttpRequest) {
 			sessionManager := this.sessionManager
-			gatherer := prometheus.CreateGatherer(sessionManager)
+			gatherer := prometheus.CreateGatherer(sessionManager, indexDb, imageDb, locationDb, activityDb, server)
 
 			/*
 			 * This is the actual message pump.
@@ -6792,8 +6807,6 @@ func (this *controllerStruct) runServer() {
 		go prometheusWorker(prometheusRequests)
 		fmt.Printf("Prometheus interface ready: %s://localhost:%s/\n", "http", prometheusPort)
 	}
-
-	server := webserver.CreateWebServer(serverCfg)
 
 	/*
 	 * Check if we got a web server.

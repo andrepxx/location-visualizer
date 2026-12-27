@@ -84,13 +84,35 @@ type Config struct {
 }
 
 /*
+ * Data structure holding web server statistics.
+ */
+type statisticsStruct struct {
+	requestsInFlightAPI      uint64
+	requestsInFlightFile     uint64
+	requestsInFlightRedirect uint64
+	requestsTotal            uint64
+}
+
+/*
+ * Web server statistics.
+ */
+type Statistics interface {
+	RequestsInFlightAPI() uint64
+	RequestsInFlightFile() uint64
+	RequestsInFlightRedirect() uint64
+	RequestsTotal() uint64
+}
+
+/*
  * Data structure holding the web server's internal state.
  */
 type webServerStruct struct {
-	cgis    map[string]chan<- HttpRequest
-	config  Config
-	mutex   sync.RWMutex
-	servers []*http.Server
+	cgis       map[string]chan<- HttpRequest
+	config     Config
+	mutex      sync.RWMutex
+	mutexStats sync.RWMutex
+	servers    []*http.Server
+	stats      statisticsStruct
 }
 
 /*
@@ -102,6 +124,39 @@ type WebServer interface {
 	RemoveCgi(path string)
 	Run()
 	Shutdown()
+	Statistics() Statistics
+}
+
+/*
+ * Number of API requests in flight on this server.
+ */
+func (this *statisticsStruct) RequestsInFlightAPI() uint64 {
+	result := this.requestsInFlightAPI
+	return result
+}
+
+/*
+ * Number of static file requests in flight on this server.
+ */
+func (this *statisticsStruct) RequestsInFlightFile() uint64 {
+	result := this.requestsInFlightFile
+	return result
+}
+
+/*
+ * Number of static file requests in flight on this server.
+ */
+func (this *statisticsStruct) RequestsInFlightRedirect() uint64 {
+	result := this.requestsInFlightRedirect
+	return result
+}
+
+/*
+ * Number of total requests processed over the lifetime of this server.
+ */
+func (this *statisticsStruct) RequestsTotal() uint64 {
+	result := this.requestsTotal
+	return result
 }
 
 /*
@@ -133,6 +188,9 @@ func (this *webServerStruct) limitRequestSize(writer http.ResponseWriter, reques
  * A handler for CGI requests.
  */
 func (this *webServerStruct) cgiHandler(writer http.ResponseWriter, request *http.Request) {
+	this.mutexStats.Lock()
+	this.stats.requestsInFlightAPI++
+	this.mutexStats.Unlock()
 	this.limitRequestSize(writer, request)
 	request.ParseMultipartForm(MAX_REQUEST_SIZE_MEMORY)
 	protocol := request.Proto
@@ -271,6 +329,9 @@ func (this *webServerStruct) cgiHandler(writer http.ResponseWriter, request *htt
 		contentReadCloser.Close()
 	}
 
+	this.mutexStats.Lock()
+	this.stats.requestsInFlightAPI--
+	this.mutexStats.Unlock()
 }
 
 /*
@@ -278,6 +339,9 @@ func (this *webServerStruct) cgiHandler(writer http.ResponseWriter, request *htt
  * content and images to be served.
  */
 func (this *webServerStruct) fileHandler(writer http.ResponseWriter, request *http.Request) {
+	this.mutexStats.Lock()
+	this.stats.requestsInFlightFile++
+	this.mutexStats.Unlock()
 	url := request.URL
 	path := url.Path
 	this.setDefaultHeaders(writer)
@@ -342,12 +406,18 @@ func (this *webServerStruct) fileHandler(writer http.ResponseWriter, request *ht
 
 	}
 
+	this.mutexStats.Lock()
+	this.stats.requestsInFlightFile--
+	this.mutexStats.Unlock()
 }
 
 /*
  * Redirect insecure requests to TLS.
  */
 func (this *webServerStruct) redirect(writer http.ResponseWriter, request *http.Request) {
+	this.mutexStats.Lock()
+	this.stats.requestsInFlightRedirect++
+	this.mutexStats.Unlock()
 	split := strings.SplitN(request.Host, ":", 2)
 	host := split[0]
 	this.setDefaultHeaders(writer)
@@ -364,6 +434,9 @@ func (this *webServerStruct) redirect(writer http.ResponseWriter, request *http.
 	tlsPort := cfg.TLSPort
 	url := fmt.Sprintf("https://%s:%s%s", host, tlsPort, uri)
 	http.Redirect(writer, request, url, http.StatusFound)
+	this.mutexStats.Lock()
+	this.stats.requestsInFlightRedirect--
+	this.mutexStats.Unlock()
 }
 
 /*
@@ -586,6 +659,14 @@ func (this *webServerStruct) Run() {
 	}
 
 	this.mutex.Unlock()
+}
+
+/*
+ * Returns statistics on this web server.
+ */
+func (this *webServerStruct) Statistics() Statistics {
+	result := this.stats
+	return &result
 }
 
 /*

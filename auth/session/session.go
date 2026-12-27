@@ -56,9 +56,8 @@ type Token interface {
  * Data structure representing statistics about sessions.
  */
 type statisticsStruct struct {
-	active   uint64
-	expired  uint64
-	resident uint64
+	active  uint64
+	expired uint64
 }
 
 /*
@@ -67,7 +66,6 @@ type statisticsStruct struct {
 type Statistics interface {
 	Active() uint64
 	Expired() uint64
-	Resident() uint64
 }
 
 /*
@@ -139,14 +137,6 @@ func (this *statisticsStruct) Active() uint64 {
  */
 func (this *statisticsStruct) Expired() uint64 {
 	result := this.expired
-	return result
-}
-
-/*
- * Returns the number of total resident sessions.
- */
-func (this *statisticsStruct) Resident() uint64 {
-	result := this.resident
 	return result
 }
 
@@ -566,9 +556,8 @@ func (this *managerStruct) Statistics() Statistics {
 	 * Create statistics.
 	 */
 	stats := statisticsStruct{
-		active:   numSessionsActive,
-		expired:  numSessionsExpired,
-		resident: numSessionsResident,
+		active:  numSessionsActive,
+		expired: numSessionsExpired,
 	}
 
 	return &stats
