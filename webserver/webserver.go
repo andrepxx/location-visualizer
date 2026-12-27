@@ -190,6 +190,7 @@ func (this *webServerStruct) limitRequestSize(writer http.ResponseWriter, reques
 func (this *webServerStruct) cgiHandler(writer http.ResponseWriter, request *http.Request) {
 	this.mutexStats.Lock()
 	this.stats.requestsInFlightAPI++
+	this.stats.requestsTotal++
 	this.mutexStats.Unlock()
 	this.limitRequestSize(writer, request)
 	request.ParseMultipartForm(MAX_REQUEST_SIZE_MEMORY)
@@ -341,6 +342,7 @@ func (this *webServerStruct) cgiHandler(writer http.ResponseWriter, request *htt
 func (this *webServerStruct) fileHandler(writer http.ResponseWriter, request *http.Request) {
 	this.mutexStats.Lock()
 	this.stats.requestsInFlightFile++
+	this.stats.requestsTotal++
 	this.mutexStats.Unlock()
 	url := request.URL
 	path := url.Path
@@ -417,6 +419,7 @@ func (this *webServerStruct) fileHandler(writer http.ResponseWriter, request *ht
 func (this *webServerStruct) redirect(writer http.ResponseWriter, request *http.Request) {
 	this.mutexStats.Lock()
 	this.stats.requestsInFlightRedirect++
+	this.stats.requestsTotal++
 	this.mutexStats.Unlock()
 	split := strings.SplitN(request.Host, ":", 2)
 	host := split[0]
