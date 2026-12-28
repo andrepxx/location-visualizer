@@ -14,15 +14,18 @@
 	"SessionExpiry": "2h",
 
 	"TileDB": {
+		"EvictRatio": 0.2,
 		"ImageDB": "data/tile.bin",
-		"IndexDB": "data/tile.idx"
+		"IndexDB": "data/tile.idx",
+		"MaxSizeBytes": 0,
+		"MinEvictZoom": 9
 	},
 
 	"UseMap": false,
 	"UserDB": "data/userdb.json",
 
 	"WebServer": {
-		"Name": "location-visualizer/1.17.7",
+		"Name": "location-visualizer/1.18.0",
 		"Port": "8080",
 		"TLSDisabled": false,
 		"TLSPort": "8443",

@@ -1,6 +1,7 @@
 package tiledb
 
 import (
+	"container/heap"
 	"crypto/sha512"
 	"encoding/binary"
 	"fmt"
@@ -46,10 +47,13 @@ type ImageDatabase interface {
  * A database mapping OSM tile IDs to image handles.
  */
 type IndexDatabase interface {
+	ActiveHandles() (map[ImageHandle]struct{}, error)
 	Close() error
 	Entry(idx uint64) (tile.Id, TileMetadata, error)
+	EvictCandidates(minZoom uint8, fraction float64) ([]tile.Id, error)
 	Insert(id tile.Id, metadata TileMetadata) error
 	Length() (uint64, error)
+	Remove(ids []tile.Id) error
 	Search(id tile.Id) (uint64, bool)
 	Size() (uint64, error)
 	Sort() error
@@ -837,6 +841,90 @@ func CreateImageDatabase(fd Storage) (ImageDatabase, error) {
 }
 
 /*
+ * Data structure representing a candidate for eviction.
+ */
+type evictCandidateStruct struct {
+	id        tile.Id
+	timestamp int64
+}
+
+/*
+ * Data structure representing a heap of eviction candidates.
+ */
+type evictCandidateHeap []evictCandidateStruct
+
+/*
+ * Returns the number of elements in the heap sorted by this sorter.
+ *
+ * This method is required for implementation of sort.Interface.
+ */
+func (this evictCandidateHeap) Len() int {
+	result := len(this)
+	return result
+}
+
+/*
+ * Decides whether the element with index i must sort before the element with
+ * the index j.
+ *
+ * This method is required for implementation of sort.Interface.
+ */
+func (this evictCandidateHeap) Less(i int, j int) bool {
+	elemI := this[i]
+	elemITimestamp := elemI.timestamp
+	elemJ := this[j]
+	elemJTimestamp := elemJ.timestamp
+	result := elemITimestamp < elemJTimestamp
+	return result
+}
+
+/*
+ * Swaps the elements with indices i and j.
+ *
+ * This method is required for implementation of sort.Interface.
+ */
+func (this evictCandidateHeap) Swap(i int, j int) {
+	elemI := this[i]
+	elemJ := this[j]
+	elemI, elemJ = elemJ, elemI
+	this[i] = elemI
+	this[j] = elemJ
+}
+
+/*
+ * Pushes a new element onto the heap.
+ *
+ * This method is required for implementation of heap.Interface.
+ */
+func (this *evictCandidateHeap) Push(x interface{}) {
+	candidate := x.(evictCandidateStruct)
+	*this = append(*this, candidate)
+}
+
+/*
+ * Pops the element with the smallest timestamp from the heap.
+ *
+ * This method is required for implementation of heap.Interface.
+ */
+func (this *evictCandidateHeap) Pop() interface{} {
+	old := *this
+	n := len(old)
+	lastIdx := n - 1
+	candidate := old[lastIdx]
+	*this = old[0:lastIdx]
+	return candidate
+}
+
+/*
+ * Data structure representing an entry in the in-memory index.
+ */
+type indexEntryStruct struct {
+	slot        uint64
+	timestampMs int64
+	handle      ImageHandle
+}
+
+/*
  * Data structure representing an entry in IndexDatabase.
  *
  * It maps a tile ID with zoom level, as well as x, y coordinates, to a SHA-512
@@ -859,7 +947,7 @@ type indexDatabaseEntryStruct struct {
 type indexDatabaseStruct struct {
 	mutex sync.RWMutex
 	fd    Storage
-	index map[tile.Id]uint64
+	index map[tile.Id]indexEntryStruct
 }
 
 /*
@@ -1032,6 +1120,41 @@ func (this *indexDatabaseStruct) size(fd Storage) (uint64, error) {
 }
 
 /*
+ * Collects the image handles of all entries in the index database.
+ *
+ * Collecting handles from a closed database is an error.
+ */
+func (this *indexDatabaseStruct) ActiveHandles() (map[ImageHandle]struct{}, error) {
+	result := map[ImageHandle]struct{}(nil)
+	errResult := error(nil)
+	this.mutex.RLock()
+	fd := this.fd
+
+	/*
+	 * Check if database is still open.
+	 */
+	if fd == nil {
+		errResult = fmt.Errorf("%s", "Index database is not open.")
+	} else {
+		index := this.index
+		handles := make(map[ImageHandle]struct{}, len(index))
+
+		/*
+		 * Collect all handles.
+		 */
+		for _, meta := range index {
+			imageHandle := meta.handle
+			handles[imageHandle] = struct{}{}
+		}
+
+		result = handles
+	}
+
+	this.mutex.RUnlock()
+	return result, errResult
+}
+
+/*
  * Closes the index database, releasing the associated file descriptor.
  *
  * Closing an index database, which has already been closed, is an error.
@@ -1109,6 +1232,97 @@ func (this *indexDatabaseStruct) Entry(idx uint64) (tile.Id, TileMetadata, error
 }
 
 /*
+ * Selects a batch of eviction candidates from the index database.
+ *
+ * Only tiles with a zoom level greater than or equal to minZoom are
+ * considered. The oldest fraction of the candidates (by timestamp) is
+ * selected for eviction.
+ *
+ * Selecting candidates from a closed database is an error.
+ */
+func (this *indexDatabaseStruct) EvictCandidates(minZoom uint8, fraction float64) ([]tile.Id, error) {
+	result := []tile.Id{}
+	errResult := error(nil)
+	this.mutex.RLock()
+	fd := this.fd
+
+	/*
+	 * Check if database is still open.
+	 */
+	if fd == nil {
+		errResult = fmt.Errorf("%s", "Index database is not open.")
+	} else {
+		index := this.index
+		candidates := evictCandidateHeap(nil)
+
+		/*
+		 * Collect all evictable tiles.
+		 */
+		for id, meta := range index {
+			z := id.Z()
+			ts := meta.timestampMs
+
+			/*
+			 * Check if tile is evictable.
+			 */
+			if z >= minZoom {
+
+				/*
+				 * Create candidate.
+				 */
+				candidate := evictCandidateStruct{
+					id:        id,
+					timestamp: ts,
+				}
+
+				candidates = append(candidates, candidate)
+			}
+
+		}
+
+		numCandidates := len(candidates)
+
+		/*
+		 * Check if there are any candidates.
+		 */
+		if numCandidates > 0 {
+			heap.Init(&candidates)
+			candidatesFloat := float64(numCandidates)
+			scaledCandidates := candidatesFloat * fraction
+			numEvict := int(scaledCandidates)
+
+			/*
+			 * Ensure that at least one candidate is evicted.
+			 */
+			if numEvict < 1 {
+				numEvict = 1
+			}
+
+			/*
+			 * Ensure that there cannot be more evictions than candidates.
+			 */
+			if numEvict > numCandidates {
+				numEvict = numCandidates
+			}
+
+			/*
+			 * Pop the oldest candidates.
+			 */
+			for i := 0; i < numEvict; i++ {
+				candidate := heap.Pop(&candidates).(evictCandidateStruct)
+				candidateId := candidate.id
+				result = append(result, candidateId)
+			}
+
+		}
+
+	}
+
+	this.mutex.RUnlock()
+	return result, errResult
+}
+
+/*
  * Inserts an entry, mapping a TileId to TileMetadata, into the database.
  *
  * Inserting an entry for a TileId which already exists overwrites the existing
@@ -1136,10 +1350,13 @@ func (this *indexDatabaseStruct) Insert(id tile.Id, metadata TileMetadata) error
 	this.mutex.Lock()
 	fd := this.fd
 	index := this.index
-	idx, found := index[id]
 	numEntries := uint64(0)
 	errNumEntries := error(nil)
 	errResult := error(nil)
+
+	// Look up the entry.
+	memEntry, found := index[id]
+	idx := memEntry.slot
 
 	/*
 	 * If not found, append entry to the end.
@@ -1155,13 +1372,12 @@ func (this *indexDatabaseStruct) Insert(id tile.Id, metadata TileMetadata) error
 			errResult = fmt.Errorf("Failed to retrieve number of entries from index database: %s", msg)
 		} else {
 			idx = numEntries
-			index[id] = idx
 		}
 
 	}
 
 	/*
-	 * If we did not encounter en error, write entry to storage.
+	 * If we did not encounter an error, write entry to storage.
 	 */
 	if errNumEntries == nil {
 		err := this.writeEntry(fd, idx, &entry)
@@ -1172,6 +1388,18 @@ func (this *indexDatabaseStruct) Insert(id tile.Id, metadata TileMetadata) error
 		if err != nil {
 			msg := err.Error()
 			errResult = fmt.Errorf("Failed to write entry %d to index database: %s", idx, msg)
+		} else {
+
+			/*
+			 * Create index entry.
+			 */
+			entry := indexEntryStruct{
+				slot:        idx,
+				timestampMs: timestamp,
+				handle:      handle,
+			}
+
+			index[id] = entry
 		}
 
 	}
@@ -1193,6 +1421,113 @@ func (this *indexDatabaseStruct) Length() (uint64, error) {
 }
 
 /*
+ * Removes a batch of entries from the index database by swapping with the last
+ * entry and a single truncation of the underlying file.
+ *
+ * Removing from a closed database is an error.
+ */
+func (this *indexDatabaseStruct) Remove(ids []tile.Id) error {
+	errResult := error(nil)
+	this.mutex.Lock()
+	fd := this.fd
+
+	/*
+	 * Check if database is still open.
+	 */
+	if fd == nil {
+		errResult = fmt.Errorf("%s", "Index database is not open.")
+	} else {
+		index := this.index
+		numEntries, errNumEntries := this.numEntries(fd)
+
+		/*
+		 * Check if number of entries could be retrieved.
+		 */
+		if errNumEntries != nil {
+			msg := errNumEntries.Error()
+			errResult = fmt.Errorf("Failed to retrieve number of entries from index database: %s", msg)
+		} else {
+			for _, id := range ids {
+				meta, found := index[id]
+
+				/*
+				 * Check if entry exists in the index and no error occured so far.
+				 */
+				if found && (errResult == nil) {
+					lastSlot := numEntries - 1
+
+					/*
+					 * If the entry is not already at the last slot, swap it
+					 * with the entry at the last slot.
+					 */
+					if meta.slot != lastSlot {
+						lastEntry := indexDatabaseEntryStruct{}
+						errRead := this.readEntry(fd, lastSlot, &lastEntry)
+
+						/*
+						 * Check if entry could be read.
+						 */
+						if errRead != nil {
+							msg := errRead.Error()
+							errResult = fmt.Errorf("Failed to read entry %d from index database: %s", lastSlot, msg)
+						} else {
+							errWrite := this.writeEntry(fd, meta.slot, &lastEntry)
+
+							/*
+							 * Check if entry could be written.
+							 */
+							if errWrite != nil {
+								msg := errWrite.Error()
+								errResult = fmt.Errorf("Failed to write entry %d to index database: %s", meta.slot, msg)
+							} else {
+								z := lastEntry.Z
+								x := lastEntry.X
+								y := lastEntry.Y
+								movedId := tile.CreateId(z, x, y)
+								movedMeta, _ := index[movedId]
+								metaSlot := meta.slot
+								movedMeta.slot = metaSlot
+								index[movedId] = movedMeta
+
+							}
+
+						}
+
+					}
+
+					delete(index, id)
+					numEntries--
+				}
+
+			}
+
+			/*
+			 * Check if no error occured so far.
+			 */
+			if errResult == nil {
+				newSize := SIZE_MAGIC + (numEntries * SIZE_INDEXDB_ENTRY)
+				newSize64 := int64(newSize)
+				err := fd.Truncate(newSize64)
+
+				/*
+				 * Check if file got truncated correctly.
+				 */
+				if err != nil {
+					msg := err.Error()
+					errResult = fmt.Errorf("Failed to truncate index database to size %d: %s", newSize, msg)
+				}
+
+			}
+
+		}
+
+	}
+
+	this.mutex.Unlock()
+	return errResult
+}
+
+/*
  * Looks up an entry in the index database by TileId.
  *
  * Returns the index of the entry and a boolean value indicating whether it was
@@ -1203,7 +1538,9 @@ func (this *indexDatabaseStruct) Search(id tile.Id) (uint64, bool) {
 	found := false
 	this.mutex.RLock()
 	index := this.index
-	idx, found = index[id]
+	entry, ok := index[id]
+	idx = entry.slot
+	found = ok
 	this.mutex.RUnlock()
 	return idx, found
 }
@@ -1297,7 +1634,7 @@ func (this *indexDatabaseStruct) buildIndex(fd Storage) error {
 					errResult = fmt.Errorf("Failed to read magic number from file: Expected 0x%016x, found 0x%016x.", MAGIC_INDEXDB, magic)
 				} else {
 					offset += SIZE_MAGIC
-					index := make(map[tile.Id]uint64)
+					index := make(map[tile.Id]indexEntryStruct)
 					entry := indexDatabaseEntryStruct{}
 					numEntriesRead := uint64(0)
 
@@ -1328,7 +1665,17 @@ func (this *indexDatabaseStruct) buildIndex(fd Storage) error {
 								entryX := entry.X
 								entryY := entry.Y
 								tileId := tile.CreateId(entryZ, entryX, entryY)
-								index[tileId] = numEntriesRead
+
+								/*
+								 * Create in-memory entry.
+								 */
+								indexEntry := indexEntryStruct{
+									slot:        numEntriesRead,
+									timestampMs: entry.TimestampMs,
+									handle:      ImageHandle(entry.Hash),
+								}
+
+								index[tileId] = indexEntry
 								numEntriesRead++
 								offset += SIZE_INDEXDB_ENTRY
 							}
@@ -1453,7 +1800,7 @@ func (this *indexDatabaseStruct) sort() (err error) {
  * Creates an index database backed by Storage.
  */
 func CreateIndexDatabase(fd Storage) (IndexDatabase, error) {
-	idx := make(map[tile.Id]uint64)
+	idx := make(map[tile.Id]indexEntryStruct)
 
 	/*
 	 * Create index database.

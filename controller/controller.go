@@ -215,8 +215,11 @@ type limitsStruct struct {
  * The configuration for the tile database.
  */
 type tileDbConfigStruct struct {
-	ImageDB string
-	IndexDB string
+	EvictRatio   float64
+	ImageDB      string
+	IndexDB      string
+	MaxSizeBytes uint64
+	MinEvictZoom uint8
 }
 
 /*
@@ -6074,6 +6077,16 @@ func (this *controllerStruct) interpret(args []string) {
 						fmt.Printf("Failed to cleanup tiles: %s\n", msg)
 					}
 
+					err = util.Close()
+
+					/*
+					 * Check if errors occured during TileDB closing.
+					 */
+					if err != nil {
+						msg := err.Error()
+						fmt.Printf("Failed to close tile database: %s\n", msg)
+					}
+
 				}
 
 			}
@@ -6867,6 +6880,26 @@ func (this *controllerStruct) runServer() {
 			prometheusServer.Shutdown()
 		}
 
+		tileUtil := this.tileUtil
+
+		/*
+		 * Close tile database and wait for background eviction worker.
+		 */
+		if tileUtil != nil {
+			err := tileUtil.Close()
+
+			/*
+			 * Check if tile database could be closed.
+			 */
+			if err != nil {
+				msg := err.Error()
+				fmt.Printf("Failed to close tile database: %s\n", msg)
+			} else {
+				this.tileUtil = nil
+			}
+
+		}
+
 	}
 
 }
@@ -7145,7 +7178,10 @@ func (this *controllerStruct) initializeTileDatabase() error {
 						errResult = fmt.Errorf("Failed to create image database: %s", msg)
 					} else {
 						this.imageDatabase = imageDB
-						util := tileutil.CreateTileUtil(indexDB, imageDB)
+						evictRatio := tileDB.EvictRatio
+						maxSizeBytes := tileDB.MaxSizeBytes
+						minEvictZoom := tileDB.MinEvictZoom
+						util := tileutil.CreateTileUtil(indexDB, imageDB, evictRatio, maxSizeBytes, minEvictZoom)
 						this.tileUtil = util
 					}
 
@@ -7339,6 +7375,23 @@ func (this *controllerStruct) Prefetch(zoomLevel uint8) {
 			tileUtil := this.tileUtil
 			tileServer := this.tileServer
 			tileUtil.Prefetch(tileServer, zoomLevel)
+
+			/*
+			 * Close tile cache and wait for background eviction worker.
+			 */
+			if tileUtil != nil {
+				errClose := tileUtil.Close()
+
+				/*
+				 * Check if tile cache could be closed cleanly.
+				 */
+				if errClose != nil {
+					msg := errClose.Error()
+					fmt.Printf("Failed to close tile cache: %s\n", msg)
+				}
+
+			}
+
 		}
 
 	}

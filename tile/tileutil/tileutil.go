@@ -30,6 +30,7 @@ const (
  */
 type TileUtil interface {
 	Cleanup() error
+	Close() error
 	Export(w io.Writer, creationTime time.Time) error
 	Fetch(server tileserver.OSMTileServer, id tile.Id) (tile.Image, error)
 	Import(r io.Reader) error
@@ -40,9 +41,182 @@ type TileUtil interface {
  * Data structure representing the utility.
  */
 type tileUtilStruct struct {
-	mutex         sync.RWMutex
 	imageDatabase tiledb.ImageDatabase
 	indexDatabase tiledb.IndexDatabase
+	maxSizeBytes  uint64
+	minEvictZoom  uint8
+	evictRatio    float64
+	evictTrigger  chan struct{}
+	mutex         sync.RWMutex
+	stopChannel   chan struct{}
+	writeMutex    sync.Mutex
+	wg            sync.WaitGroup
+}
+
+/*
+ * Runs a single eviction cycle, evicting tiles until the cache is back
+ * under the size limit.
+ */
+func (this *tileUtilStruct) runEvictionCycle() {
+	idxdb := this.indexDatabase
+	imgdb := this.imageDatabase
+	minEvictZoom := this.minEvictZoom
+	evictRatio := this.evictRatio
+	running := true
+
+	/*
+	 * Loop until the cache is under the limit or no more tiles can be
+	 * evicted.
+	 */
+	for running {
+		this.writeMutex.Lock()
+		toEvict, err := idxdb.EvictCandidates(minEvictZoom, evictRatio)
+		numToEvict := len(toEvict)
+
+		/*
+		 * Check if candidates could be selected.
+		 */
+		if err != nil {
+			msg := err.Error()
+			fmt.Printf("Failed to select eviction candidates: %s\n", msg)
+			running = false
+		} else if numToEvict == 0 {
+			running = false
+		} else {
+			err := idxdb.Remove(toEvict)
+
+			/*
+			 * Check if entries could be removed.
+			 */
+			if err != nil {
+				msg := err.Error()
+				fmt.Printf("Failed to delete index entries: %s\n", msg)
+				running = false
+			} else {
+				active, err := idxdb.ActiveHandles()
+
+				/*
+				 * Check if active handles could be collected.
+				 */
+				if err != nil {
+					msg := err.Error()
+					fmt.Printf("Failed to collect active handles: %s\n", msg)
+					running = false
+				} else {
+
+					/*
+					 * Condition to keep image.
+					 */
+					condition := func(handle tiledb.ImageHandle) bool {
+						_, keep := active[handle]
+						return keep
+					}
+
+					err := imgdb.Cleanup(condition)
+
+					/*
+					 * Check if image database could be cleaned up.
+					 */
+					if err != nil {
+						msg := err.Error()
+						fmt.Printf("Failed to clean up image database: %s\n", msg)
+						running = false
+					}
+
+				}
+
+			}
+
+			idxSize, err := idxdb.Size()
+
+			/*
+			 * Check if size of index database could be determined.
+			 */
+			if err != nil {
+				msg := err.Error()
+				fmt.Printf("Failed to determine size of index database: %s\n", msg)
+				running = false
+			} else {
+				imgSize, err := imgdb.Size()
+				maxSizeBytes := this.maxSizeBytes
+
+				/*
+				 * Check if size of image database could be determined.
+				 */
+				if err != nil {
+					msg := err.Error()
+					fmt.Printf("Failed to determine size of image database: %s\n", msg)
+					running = false
+				} else if (idxSize + imgSize) <= maxSizeBytes {
+					running = false
+				}
+
+			}
+
+		}
+
+		this.writeMutex.Unlock()
+	}
+
+}
+
+/*
+ * Background worker that performs eviction cycles when signaled.
+ */
+func (this *tileUtilStruct) evictionWorker() {
+	running := true
+	stopChannel := this.stopChannel
+	evictTrigger := this.evictTrigger
+
+	/*
+	 * Loop until the worker is stopped.
+	 */
+	for running {
+		select {
+		case <-stopChannel:
+			running = false
+		case <-evictTrigger:
+			this.runEvictionCycle()
+		}
+
+	}
+
+}
+
+/*
+ * Signals the eviction worker if the cache exceeds the size limit.
+ */
+func (this *tileUtilStruct) signalEviction() {
+	idxdb := this.indexDatabase
+	imgdb := this.imageDatabase
+	idxSize, errIdxSize := idxdb.Size()
+
+	/*
+	 * Check if size of index database could be determined.
+	 */
+	if errIdxSize != nil {
+		msg := errIdxSize.Error()
+		fmt.Printf("Failed to determine size of index database: %s\n", msg)
+	} else {
+		imgSize, errImgSize := imgdb.Size()
+		maxSizeBytes := this.maxSizeBytes
+
+		/*
+		 * Check if size of image database could be determined.
+		 */
+		if errImgSize != nil {
+			msg := errImgSize.Error()
+			fmt.Printf("Failed to determine size of image database: %s\n", msg)
+		} else if (maxSizeBytes > 0) && ((idxSize + imgSize) > maxSizeBytes) {
+			select {
+			case this.evictTrigger <- struct{}{}:
+			default:
+			}
+
+		}
+
+	}
+
 }
 
 /*
@@ -50,6 +224,7 @@ type tileUtilStruct struct {
  */
 func (this *tileUtilStruct) Cleanup() error {
 	errResult := error(nil)
+	this.writeMutex.Lock()
 	this.mutex.Lock()
 	imgdb := this.imageDatabase
 	idxdb := this.indexDatabase
@@ -122,6 +297,7 @@ func (this *tileUtilStruct) Cleanup() error {
 	}
 
 	this.mutex.Unlock()
+	this.writeMutex.Unlock()
 	return errResult
 }
 
@@ -389,6 +565,7 @@ func (this *tileUtilStruct) fetchFromServer(server tileserver.OSMTileServer, id 
 	 */
 	if errResult == nil {
 		content, err := io.ReadAll(result)
+		this.writeMutex.Lock()
 
 		/*
 		 * Check if tile content could be read.
@@ -425,6 +602,8 @@ func (this *tileUtilStruct) fetchFromServer(server tileserver.OSMTileServer, id 
 
 		}
 
+		this.writeMutex.Unlock()
+		this.signalEviction()
 	}
 
 	return result, errResult
@@ -491,6 +670,7 @@ func (this *tileUtilStruct) Import(r io.Reader) error {
 		msg := err.Error()
 		errResult = fmt.Errorf("Failed to open gzipped file for reading: %s", msg)
 	} else {
+		this.writeMutex.Lock()
 		this.mutex.Lock()
 		idxdb := this.indexDatabase
 		imgdb := this.imageDatabase
@@ -595,6 +775,7 @@ func (this *tileUtilStruct) Import(r io.Reader) error {
 		}
 
 		this.mutex.Unlock()
+		this.writeMutex.Unlock()
 	}
 
 	return errResult
@@ -638,9 +819,45 @@ func (this *tileUtilStruct) Prefetch(server tileserver.OSMTileServer, zoomLevel 
 }
 
 /*
+ * Closes the util, stopping the eviction worker and closing the databases.
+ */
+func (this *tileUtilStruct) Close() error {
+	errResult := error(nil)
+	stopChannel := this.stopChannel
+	close(stopChannel)
+	this.wg.Wait()
+	idxdb := this.indexDatabase
+	imgdb := this.imageDatabase
+	err := idxdb.Close()
+
+	/*
+	 * Check if index database could be closed.
+	 */
+	if err != nil {
+		msg := err.Error()
+		errResult = fmt.Errorf("Failed to close index database: %s", msg)
+	} else {
+		err = imgdb.Close()
+
+		/*
+		 * Check if image database could be closed.
+		 */
+		if err != nil {
+			msg := err.Error()
+			errResult = fmt.Errorf("Failed to close image database: %s", msg)
+		}
+
+	}
+
+	return errResult
+}
+
+/*
  * Create a new util for handling tiles.
  */
-func CreateTileUtil(idxdb tiledb.IndexDatabase, imgdb tiledb.ImageDatabase) TileUtil {
+func CreateTileUtil(idxdb tiledb.IndexDatabase, imgdb tiledb.ImageDatabase, evictRatio float64, maxSizeBytes uint64, minEvictZoom uint8) TileUtil {
+	evict := make(chan struct{}, 1)
+	stop := make(chan struct{})
 
 	/*
 	 * Create util.
@@ -648,7 +865,23 @@ func CreateTileUtil(idxdb tiledb.IndexDatabase, imgdb tiledb.ImageDatabase) Tile
 	util := tileUtilStruct{
 		imageDatabase: imgdb,
 		indexDatabase: idxdb,
+		maxSizeBytes:  maxSizeBytes,
+		minEvictZoom:  minEvictZoom,
+		evictRatio:    evictRatio,
+		evictTrigger:  evict,
+		stopChannel:   stop,
 	}
+
+	/*
+	 * The eviction worker.
+	 */
+	worker := func() {
+		util.evictionWorker()
+		util.wg.Done()
+	}
+
+	util.wg.Add(1)
+	go worker()
 
 	return &util
 }
