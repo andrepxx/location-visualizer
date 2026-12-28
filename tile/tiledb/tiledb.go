@@ -1220,8 +1220,8 @@ func (this *indexDatabaseStruct) Size() (uint64, error) {
 }
 
 /*
- * Sorts entries in the database by (ascending) time stamp using a stable
- * sorting algorithm.
+ * Sorts entries in the database by (ascending) tile ID (in the order Z, X, Y)
+ * using a stable sorting algorithm.
  *
  * If the database is closed, this is a no-op.
  *
