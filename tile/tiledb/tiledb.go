@@ -467,8 +467,8 @@ func (this *imageDatabaseStruct) Cleanup(keep func(ImageHandle) bool) error {
 					 * Check if we shall keep the image.
 					 */
 					if keepImage {
-						currentOffset64 := uint64(currentOffset)
-						index[handle] = currentOffset64
+						offsetWrite64 := uint64(offsetWrite)
+						index[handle] = offsetWrite64
 
 						/*
 						 * If offsets match, we can just skip over the image
@@ -544,6 +544,9 @@ func (this *imageDatabaseStruct) Cleanup(keep func(ImageHandle) bool) error {
 		 */
 		if err != nil {
 			errResult = fmt.Errorf("Failed to truncate image database to size %d (0x%016x).", offsetWrite, offsetWrite)
+		} else {
+			offsetWrite64 := uint64(offsetWrite)
+			this.size = offsetWrite64
 		}
 
 	}
