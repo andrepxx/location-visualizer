@@ -528,9 +528,24 @@ func (this *gathererStruct) Gather() Statistics {
 
 	// Session statistics.
 	sessionManager := this.sessionManager
-	sessionStatsSource := sessionManager.Statistics()
-	sessionsActive := sessionStatsSource.Active()
-	sessionsExpired := sessionStatsSource.Expired()
+	sessionsActive := uint64(0)
+	sessionsExpired := uint64(0)
+
+	/*
+	 * Read session statistics if manager is non-nil.
+	 */
+	if sessionManager != nil {
+		sessionStatsSource := sessionManager.Statistics()
+
+		/*
+		 * Read session statistics if non-nil.
+		 */
+		if sessionStatsSource != nil {
+			sessionsActive = sessionStatsSource.Active()
+			sessionsExpired = sessionStatsSource.Expired()
+		}
+
+	}
 
 	/*
 	 * Create session statistics.
@@ -542,7 +557,14 @@ func (this *gathererStruct) Gather() Statistics {
 
 	// Image database statistics.
 	imageDatabase := this.imageDatabase
-	imageDatabaseSizeBytes, _ := imageDatabase.Size()
+	imageDatabaseSizeBytes := uint64(0)
+
+	/*
+	 * Read image database statistics if database is non-nil.
+	 */
+	if imageDatabase != nil {
+		imageDatabaseSizeBytes, _ = imageDatabase.Size()
+	}
 
 	/*
 	 * Create image database statistics.
@@ -553,8 +575,16 @@ func (this *gathererStruct) Gather() Statistics {
 
 	// Index database statistics.
 	indexDatabase := this.indexDatabase
-	indexDatabaseEntries, _ := indexDatabase.Length()
-	indexDatabaseSizeBytes, _ := indexDatabase.Size()
+	indexDatabaseEntries := uint64(0)
+	indexDatabaseSizeBytes := uint64(0)
+
+	/*
+	 * Read index database statistics if database is non-nil.
+	 */
+	if indexDatabase != nil {
+		indexDatabaseEntries, _ = indexDatabase.Length()
+		indexDatabaseSizeBytes, _ = indexDatabase.Size()
+	}
 
 	/*
 	 * Create index database statistics.
@@ -566,9 +596,17 @@ func (this *gathererStruct) Gather() Statistics {
 
 	// Location database statistics.
 	locationDatabase := this.locationDatabase
-	locationDatabaseEntries, _ := locationDatabase.LocationCount()
-	locationDatabaseEntries64 := uint64(locationDatabaseEntries)
-	locationDatabaseSizeBytes, _ := locationDatabase.Size()
+	locationDatabaseEntries64 := uint64(0)
+	locationDatabaseSizeBytes := uint64(0)
+
+	/*
+	 * Read location database statistics if database is non-nil.
+	 */
+	if locationDatabase != nil {
+		locationDatabaseEntries, _ := locationDatabase.LocationCount()
+		locationDatabaseEntries64 = uint64(locationDatabaseEntries)
+		locationDatabaseSizeBytes, _ = locationDatabase.Size()
+	}
 
 	/*
 	 * Create location database statistics.
@@ -580,9 +618,17 @@ func (this *gathererStruct) Gather() Statistics {
 
 	// Activity database statistics.
 	activityDatabase := this.activityDatabase
-	activityDatabaseEntries := activityDatabase.Length()
-	activityDatabaseEntries64 := uint64(activityDatabaseEntries)
-	activityDatabaseSizeBytes := this.activityDatabaseSize()
+	activityDatabaseEntries64 := uint64(0)
+	activityDatabaseSizeBytes := uint64(0)
+
+	/*
+	 * Read activity database statistics if database is non-nil.
+	 */
+	if activityDatabase != nil {
+		activityDatabaseEntries := activityDatabase.Length()
+		activityDatabaseEntries64 = uint64(activityDatabaseEntries)
+		activityDatabaseSizeBytes = this.activityDatabaseSize()
+	}
 
 	/*
 	 * Create activity database statistics.
@@ -593,7 +639,14 @@ func (this *gathererStruct) Gather() Statistics {
 	}
 
 	// User database statistics.
-	userDatabaseSizeBytes := this.userDatabaseSize()
+	userDatabaseSizeBytes := uint64(0)
+
+	/*
+	 * Read user database size if function reference is non-nil.
+	 */
+	if this.userDatabaseSize != nil {
+		userDatabaseSizeBytes = this.userDatabaseSize()
+	}
 
 	/*
 	 * Create user database statistics.
@@ -604,11 +657,28 @@ func (this *gathererStruct) Gather() Statistics {
 
 	// Web server statistics.
 	webServer := this.webServer
-	webServerStatsSource := webServer.Statistics()
-	inFlightAPI := webServerStatsSource.RequestsInFlightAPI()
-	inFlightFile := webServerStatsSource.RequestsInFlightFile()
-	inFlightRedirect := webServerStatsSource.RequestsInFlightRedirect()
-	rqTotal := webServerStatsSource.RequestsTotal()
+	inFlightAPI := uint64(0)
+	inFlightFile := uint64(0)
+	inFlightRedirect := uint64(0)
+	rqTotal := uint64(0)
+
+	/*
+	 * Read web server statistics if web server is non-nil.
+	 */
+	if webServer != nil {
+		webServerStatsSource := webServer.Statistics()
+
+		/*
+		 * Read web server statistics if non-nil.
+		 */
+		if webServerStatsSource != nil {
+			inFlightAPI = webServerStatsSource.RequestsInFlightAPI()
+			inFlightFile = webServerStatsSource.RequestsInFlightFile()
+			inFlightRedirect = webServerStatsSource.RequestsInFlightRedirect()
+			rqTotal = webServerStatsSource.RequestsTotal()
+		}
+
+	}
 
 	/*
 	 * Create web server statitics.

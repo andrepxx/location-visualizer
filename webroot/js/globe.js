@@ -186,7 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 		animId = requestAnimationFrame(draw);
 	}
-	
+
 	// Watch #login for display changes (hide on login, show on logout)
 	if (loginDiv) {
 
