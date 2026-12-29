@@ -247,6 +247,18 @@
 	top: 0px;
 }
 
+.globe
+{
+	bottom: calc(50% + 95px);
+	filter: drop-shadow(0 0 18px rgba(0, 216, 255, 0.35));
+	height: 360px;
+	left: 50%;
+	pointer-events: none;
+	position: absolute;
+	transform: translateX(-50%);
+	width: 360px;
+}
+
 .label
 {
 	display: inline-block;
