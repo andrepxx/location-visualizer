@@ -88,10 +88,11 @@ type LocationDatabaseStatistics interface {
 }
 
 /*
- * Data structure representing statistics from the activity database
+ * Data structure representing statistics from the activity database.
  */
 type activityDatabaseStatisticsStruct struct {
-	entries uint64
+	entries   uint64
+	sizeBytes uint64
 }
 
 /*
@@ -99,6 +100,21 @@ type activityDatabaseStatisticsStruct struct {
  */
 type ActivityDatabaseStatistics interface {
 	Entries() uint64
+	SizeBytes() uint64
+}
+
+/*
+ * Data structure representing statistics from the user database.
+ */
+type userDatabaseStatisticsStruct struct {
+	sizeBytes uint64
+}
+
+/*
+ * Statistics from the user database.
+ */
+type UserDatabaseStatistics interface {
+	SizeBytes() uint64
 }
 
 /*
@@ -146,6 +162,7 @@ type statisticsStruct struct {
 	indexDatabase    indexDatabaseStatisticsStruct
 	locationDatabase locationDatabaseStatisticsStruct
 	activityDatabase activityDatabaseStatisticsStruct
+	userDatabase     userDatabaseStatisticsStruct
 	session          sessionStatisticsStruct
 	webServer        webServerStatisticsStruct
 }
@@ -158,6 +175,7 @@ type Statistics interface {
 	ImageDatabase() ImageDatabaseStatistics
 	IndexDatabase() IndexDatabaseStatistics
 	LocationDatabase() LocationDatabaseStatistics
+	UserDatabase() UserDatabaseStatistics
 	Serialize() io.Reader
 	Session() SessionStatistics
 	WebServer() WebServerStatistics
@@ -167,13 +185,15 @@ type Statistics interface {
  * Data structure representing a statistics gatherer.
  */
 type gathererStruct struct {
-	runtimeCollector *runtimeCollectorStruct
-	imageDatabase    tiledb.ImageDatabase
-	indexDatabase    tiledb.IndexDatabase
-	locationDatabase geodb.Database
-	activityDatabase meta.Activities
-	sessionManager   session.Manager
-	webServer        webserver.WebServer
+	runtimeCollector     *runtimeCollectorStruct
+	imageDatabase        tiledb.ImageDatabase
+	indexDatabase        tiledb.IndexDatabase
+	locationDatabase     geodb.Database
+	activityDatabase     meta.Activities
+	activityDatabaseSize func() uint64
+	userDatabaseSize     func() uint64
+	sessionManager       session.Manager
+	webServer            webserver.WebServer
 }
 
 /*
@@ -228,6 +248,22 @@ func (this *locationDatabaseStatisticsStruct) SizeBytes() uint64 {
  */
 func (this *activityDatabaseStatisticsStruct) Entries() uint64 {
 	result := this.entries
+	return result
+}
+
+/*
+ * Returns the size of the activity database in bytes.
+ */
+func (this *activityDatabaseStatisticsStruct) SizeBytes() uint64 {
+	result := this.sizeBytes
+	return result
+}
+
+/*
+ * Returns the size of the user database in bytes.
+ */
+func (this *userDatabaseStatisticsStruct) SizeBytes() uint64 {
+	result := this.sizeBytes
 	return result
 }
 
@@ -368,28 +404,35 @@ func (this *statisticsStruct) Serialize() io.Reader {
 	this.writeUints64(target, "locviz_sessions", "state", subTypesSessions, TYPE_GAUGE, "Number of sessions tracked by the app", valuesSessions)
 
 	// Image database statistics
-	imageDbStats := this.ImageDatabase()
-	imageDbSizeBytes := imageDbStats.SizeBytes()
-	this.writeUint64(target, "locviz_tile_imagedb_size_bytes", TYPE_GAUGE, "Size of tile image database in bytes", imageDbSizeBytes)
+	imageDBStats := this.ImageDatabase()
+	imageDBSizeBytes := imageDBStats.SizeBytes()
+	this.writeUint64(target, "locviz_tile_imagedb_size_bytes", TYPE_GAUGE, "Size of tile image database in bytes", imageDBSizeBytes)
 
 	// Index database statistics
-	indexDbStats := this.IndexDatabase()
-	indexDbEntries := indexDbStats.Entries()
-	indexDbSizeBytes := indexDbStats.SizeBytes()
-	this.writeUint64(target, "locviz_tile_indexdb_entries", TYPE_GAUGE, "Number of entries in tile index database", indexDbEntries)
-	this.writeUint64(target, "locviz_tile_indexdb_size_bytes", TYPE_GAUGE, "Size of tile index database in bytes", indexDbSizeBytes)
+	indexDBStats := this.IndexDatabase()
+	indexDBEntries := indexDBStats.Entries()
+	indexDBSizeBytes := indexDBStats.SizeBytes()
+	this.writeUint64(target, "locviz_tile_indexdb_entries", TYPE_GAUGE, "Number of entries in tile index database", indexDBEntries)
+	this.writeUint64(target, "locviz_tile_indexdb_size_bytes", TYPE_GAUGE, "Size of tile index database in bytes", indexDBSizeBytes)
 
 	// Location database statistics
-	locationDbStats := this.LocationDatabase()
-	locationDbEntries := locationDbStats.Entries()
-	locationDbSizeBytes := locationDbStats.SizeBytes()
-	this.writeUint64(target, "locviz_geodb_entries", TYPE_GAUGE, "Number of entries in location database", locationDbEntries)
-	this.writeUint64(target, "locviz_geodb_size_bytes", TYPE_GAUGE, "Size of location database in bytes", locationDbSizeBytes)
+	locationDBStats := this.LocationDatabase()
+	locationDBEntries := locationDBStats.Entries()
+	locationDBSizeBytes := locationDBStats.SizeBytes()
+	this.writeUint64(target, "locviz_geodb_entries", TYPE_GAUGE, "Number of entries in location database", locationDBEntries)
+	this.writeUint64(target, "locviz_geodb_size_bytes", TYPE_GAUGE, "Size of location database in bytes", locationDBSizeBytes)
 
 	// Activity database statistics
-	activityDbStats := this.ActivityDatabase()
-	activityDbEntries := activityDbStats.Entries()
-	this.writeUint64(target, "locviz_activitydb_entries", TYPE_GAUGE, "Number of entries in activity database", activityDbEntries)
+	activityDBStats := this.ActivityDatabase()
+	activityDBEntries := activityDBStats.Entries()
+	activityDBSizeBytes := activityDBStats.SizeBytes()
+	this.writeUint64(target, "locviz_activitydb_entries", TYPE_GAUGE, "Number of entries in activity database", activityDBEntries)
+	this.writeUint64(target, "locviz_activitydb_size_bytes", TYPE_GAUGE, "Size of activity database in bytes", activityDBSizeBytes)
+
+	// User database statistics
+	userDBStats := this.UserDatabase()
+	userDBSizeBytes := userDBStats.SizeBytes()
+	this.writeUint64(target, "locviz_userdb_size_bytes", TYPE_GAUGE, "Size of user database in bytes", userDBSizeBytes)
 
 	// Webserver statistics
 	webServerStats := this.WebServer()
@@ -438,6 +481,14 @@ func (this *statisticsStruct) Serialize() io.Reader {
 func (this *statisticsStruct) Session() SessionStatistics {
 	sessionStats := &this.session
 	return sessionStats
+}
+
+/*
+ * Return user database statistics.
+ */
+func (this *statisticsStruct) UserDatabase() UserDatabaseStatistics {
+	userDatabase := &this.userDatabase
+	return userDatabase
 }
 
 /*
@@ -531,12 +582,24 @@ func (this *gathererStruct) Gather() Statistics {
 	activityDatabase := this.activityDatabase
 	activityDatabaseEntries := activityDatabase.Length()
 	activityDatabaseEntries64 := uint64(activityDatabaseEntries)
+	activityDatabaseSizeBytes := this.activityDatabaseSize()
 
 	/*
 	 * Create activity database statistics.
 	 */
 	activityDatabaseStats := activityDatabaseStatisticsStruct{
-		entries: activityDatabaseEntries64,
+		entries:   activityDatabaseEntries64,
+		sizeBytes: activityDatabaseSizeBytes,
+	}
+
+	// User database statistics.
+	userDatabaseSizeBytes := this.userDatabaseSize()
+
+	/*
+	 * Create user database statistics.
+	 */
+	userDatabaseStats := userDatabaseStatisticsStruct{
+		sizeBytes: userDatabaseSizeBytes,
 	}
 
 	// Web server statistics.
@@ -565,6 +628,7 @@ func (this *gathererStruct) Gather() Statistics {
 		indexDatabase:    indexDatabaseStats,
 		locationDatabase: locationDatabaseStats,
 		activityDatabase: activityDatabaseStats,
+		userDatabase:     userDatabaseStats,
 		runtime:          runtimeStats,
 		session:          sessionStats,
 		webServer:        webServerStats,
@@ -612,20 +676,22 @@ func createRuntimeCollector() *runtimeCollectorStruct {
 /*
  * Creates a gatherer for Prometheus statistics.
  */
-func CreateGatherer(sm session.Manager, idxdb tiledb.IndexDatabase, imgdb tiledb.ImageDatabase, locationdb geodb.Database, activitydb meta.Activities, srv webserver.WebServer) Gatherer {
+func CreateGatherer(sm session.Manager, idxdb tiledb.IndexDatabase, imgdb tiledb.ImageDatabase, locationdb geodb.Database, activitydb meta.Activities, activityDBSize func() uint64, userDBSize func() uint64, srv webserver.WebServer) Gatherer {
 	rc := createRuntimeCollector()
 
 	/*
 	 * A statistics gatherer.
 	 */
 	gatherer := gathererStruct{
-		runtimeCollector: rc,
-		imageDatabase:    imgdb,
-		indexDatabase:    idxdb,
-		locationDatabase: locationdb,
-		activityDatabase: activitydb,
-		sessionManager:   sm,
-		webServer:        srv,
+		runtimeCollector:     rc,
+		imageDatabase:        imgdb,
+		indexDatabase:        idxdb,
+		locationDatabase:     locationdb,
+		activityDatabase:     activitydb,
+		activityDatabaseSize: activityDBSize,
+		userDatabaseSize:     userDBSize,
+		sessionManager:       sm,
+		webServer:            srv,
 	}
 
 	return &gatherer

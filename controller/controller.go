@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -246,6 +247,7 @@ type controllerStruct struct {
 	activitiesLock      sync.RWMutex
 	activitiesWriteLock sync.Mutex
 	activityDBPath      string
+	activityDBSize      atomic.Uint64
 	config              configStruct
 	imageDatabase       tiledb.ImageDatabase
 	indexDatabase       tiledb.IndexDatabase
@@ -255,6 +257,7 @@ type controllerStruct struct {
 	tileServer          tileserver.OSMTileServer
 	tileUtil            tileutil.TileUtil
 	userDBPath          string
+	userDBSize          atomic.Uint64
 	userManager         user.Manager
 	semRender           lsync.Semaphore
 	semTile             lsync.Semaphore
@@ -5874,6 +5877,7 @@ func (this *controllerStruct) dispatch(request webserver.HttpRequest) webserver.
  * Synchronize activity database to disk.
  */
 func (this *controllerStruct) syncActivityDB() error {
+	errResult := error(nil)
 	act := this.activities
 	buf, err := act.Export()
 
@@ -5882,8 +5886,11 @@ func (this *controllerStruct) syncActivityDB() error {
 	 */
 	if err != nil {
 		msg := err.Error()
-		return fmt.Errorf("Error serializing activity database: %s", msg)
+		errResult = fmt.Errorf("Error serializing activity database: %s", msg)
 	} else {
+		size := len(buf)
+		size64 := uint64(size)
+		this.activityDBSize.Store(size64)
 		path := this.activityDBPath
 		this.activitiesWriteLock.Lock()
 		mode := os.ModeExclusive | (os.ModePerm & PERMISSIONS_ACTIVITYDB)
@@ -5895,13 +5902,12 @@ func (this *controllerStruct) syncActivityDB() error {
 		 */
 		if err != nil {
 			msg := err.Error()
-			return fmt.Errorf("Error synchronizing activity database: %s", msg)
-		} else {
-			return nil
+			errResult = fmt.Errorf("Error synchronizing activity database: %s", msg)
 		}
 
 	}
 
+	return errResult
 }
 
 /*
@@ -5918,6 +5924,9 @@ func (this *controllerStruct) syncUserDB() error {
 		msg := err.Error()
 		return fmt.Errorf("Error serializing user database: %s", msg)
 	} else {
+		size := len(buf)
+		size64 := uint64(size)
+		this.userDBSize.Store(size64)
 		path := this.userDBPath
 		mode := os.ModeExclusive | (os.ModePerm & PERMISSIONS_USERDB)
 		err := os.WriteFile(path, buf, mode)
@@ -6792,7 +6801,36 @@ func (this *controllerStruct) runServer() {
 		 */
 		prometheusWorker := func(requests <-chan webserver.HttpRequest) {
 			sessionManager := this.sessionManager
-			gatherer := prometheus.CreateGatherer(sessionManager, indexDb, imageDb, locationDb, activityDb, server)
+
+			/*
+			 * Callback returning the size of the activity database.
+			 */
+			callbackActivityDB := func() uint64 {
+				size := this.activityDBSize.Load()
+				return size
+			}
+
+			/*
+			 * Callback returning the size of the user database.
+			 */
+			callbackUserDB := func() uint64 {
+				size := this.userDBSize.Load()
+				return size
+			}
+
+			/*
+			 * Create gatherer for all statistics.
+			 */
+			gatherer := prometheus.CreateGatherer(
+				sessionManager,
+				indexDb,
+				imageDb,
+				locationDb,
+				activityDb,
+				callbackActivityDB,
+				callbackUserDB,
+				server,
+			)
 
 			/*
 			 * This is the actual message pump.
@@ -6908,6 +6946,7 @@ func (this *controllerStruct) runServer() {
  * Initialize activity data.
  */
 func (this *controllerStruct) initializeActivities() error {
+	errResult := error(nil)
 	config := this.config
 	activityDBPath := config.ActivityDB
 	contentActivityDB, err := os.ReadFile(activityDBPath)
@@ -6916,8 +6955,11 @@ func (this *controllerStruct) initializeActivities() error {
 	 * Check if file could be read.
 	 */
 	if err != nil {
-		return fmt.Errorf("Failed to open activity database '%s'.", activityDBPath)
+		errResult = fmt.Errorf("Failed to open activity database '%s'.", activityDBPath)
 	} else {
+		size := len(contentActivityDB)
+		size64 := uint64(size)
+		this.activityDBSize.Store(size64)
 		act := meta.CreateActivities()
 		err = act.Import(contentActivityDB)
 		this.activities = act
@@ -6928,12 +6970,12 @@ func (this *controllerStruct) initializeActivities() error {
 		 */
 		if err != nil {
 			msg := err.Error()
-			return fmt.Errorf("Failed to import activity data: %s", msg)
+			errResult = fmt.Errorf("Failed to import activity data: %s", msg)
 		}
 
 	}
 
-	return nil
+	return errResult
 }
 
 /*
@@ -6950,6 +6992,9 @@ func (this *controllerStruct) initializeUserDB() error {
 	if err != nil {
 		return fmt.Errorf("Failed to open user database '%s'.", userDBPath)
 	} else {
+		size := len(contentUserDB)
+		size64 := uint64(size)
+		this.userDBSize.Store(size64)
 		r := rand.SystemPRNG()
 		seed := make([]byte, rand.SEED_SIZE)
 		_, err = r.Read(seed)
