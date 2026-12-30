@@ -176,6 +176,67 @@
 	border-color: #cc9999;
 }
 
+.crosshair
+{
+	height: 27px;
+	left: 50%;
+	pointer-events: none;
+	position: absolute;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	width: 27px;
+	z-index: 1;
+}
+
+.crosshair::before,
+.crosshair::after
+{
+	content: "";
+	position: absolute;
+}
+
+.crosshair::before
+{
+
+	background: linear-gradient(
+		to right,
+		#ffffff 0px,
+		#ffffff 10px,
+		transparent 10px,
+		transparent 15px,
+		#ffffff 15px,
+		#ffffff 25px
+	);
+
+	border-bottom: 1px solid #000000;
+	border-top: 1px solid #000000;
+	height: 1px;
+	left: 1px;
+	top: 12px;
+	width: 25px;
+}
+
+.crosshair::after
+{
+
+	background: linear-gradient(
+		to bottom,
+		#ffffff 0px,
+		#ffffff 10px,
+		transparent 10px,
+		transparent 15px,
+		#ffffff 15px,
+		#ffffff 25px
+	);
+
+	border-left: 1px solid #000000;
+	border-right: 1px solid #000000;
+	height: 25px;
+	left: 12px;
+	top: 1px;
+	width: 1px;
+}
+
 .geodbdialogdiv
 {
 	bottom: 0px;

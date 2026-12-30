@@ -2223,16 +2223,29 @@ function UI() {
 		 * This is called when the server returns live positions.
 		 */
 		const callback = function(content) {
-			const response = helper.parseJSON(content);
-			storage.put(cvs, 'liveSensors', response);
-			const dragging = storage.get(cvs, 'dragging');
-			const zooming = storage.get(cvs, 'zooming');
+			const enabled = storage.get(cvs, 'liveEnabled');
 
 			/*
-			 * Marker updates shall not interrupt mouse or touch gestures.
+			 * Response is only valid if live sensors are still enabled.
 			 */
-			if ((dragging !== true) & (zooming !== true)) {
-				self.updateTiles();
+			if (enabled === true) {
+				const response = helper.parseJSON(content);
+				storage.put(cvs, 'liveSensors', response);
+				const dragging = storage.get(cvs, 'dragging');
+				const zooming = storage.get(cvs, 'zooming');
+
+				const idRequest = storage.get(cvs, 'imageRequestId');
+				const idResponse = storage.get(cvs, 'imageResponseId');
+				const renderInFlight = (idRequest !== idResponse);
+
+				/*
+				 * Marker updates shall not interrupt mouse / touch gestures
+				 * or redraw stale tiles while a map render is in flight.
+				 */
+				if ((dragging !== true) & (zooming !== true) & (renderInFlight !== true)) {
+					self.updateTiles();
+				}
+
 			}
 
 		};
@@ -2523,8 +2536,24 @@ function UI() {
 		};
 
 		elemButtonsB.appendChild(buttonSensors);
+		const buttonCrosshair = document.createElement('button');
+		buttonCrosshair.className = 'button next buttonactive';
+		buttonCrosshair.id = 'button_crosshair';
+		const buttonCrosshairCaption = document.createTextNode('Crosshair');
+		buttonCrosshair.appendChild(buttonCrosshairCaption);
+
+		/*
+		 * This is called when the user clicks on the 'Crosshair' button.
+		 */
+		buttonCrosshair.onclick = function(e) {
+			handler.toggleCrosshair(buttonCrosshair);
+		};
+
+		elemButtonsB.appendChild(buttonCrosshair);
+		sidebar.appendChild(elemButtonsB);
+		const elemButtonsC = this.createElement('', null);
 		const buttonFullscreen = document.createElement('button');
-		buttonFullscreen.className = 'button next';
+		buttonFullscreen.className = 'button';
 		const buttonFullscreenCaption = document.createTextNode('Fullscreen');
 		buttonFullscreen.appendChild(buttonFullscreenCaption);
 
@@ -2545,8 +2574,8 @@ function UI() {
 
 		};
 
-		elemButtonsB.appendChild(buttonFullscreen);
-		sidebar.appendChild(elemButtonsB);
+		elemButtonsC.appendChild(buttonFullscreen);
+		sidebar.appendChild(elemButtonsC);
 		const elemSpacerA = document.createElement('div');
 		elemSpacerA.className = 'vspace';
 		sidebar.appendChild(elemSpacerA);
@@ -2686,6 +2715,22 @@ function UI() {
 		};
 
 		/*
+		 * Notify the login globe animation when authentication fails.
+		 */
+		const notifyLoginFailed = function() {
+			const globeCanvas = document.getElementById('globe-canvas');
+
+			/*
+			 * If globe exists, send notification.
+			 */
+			if (globeCanvas != null) {
+				const ev = new CustomEvent('loginfailed');
+				globeCanvas.dispatchEvent(ev);
+			}
+
+		};
+
+		/*
 		 * This is called when the user clicks on the 'Login' button.
 		 */
 		buttonLogin.onclick = function(e) {
@@ -2766,15 +2811,23 @@ function UI() {
 									fieldPassword.value = '';
 									const tokenData = token.Token;
 									callback(tokenData);
+								} else {
+									notifyLoginFailed();
 								}
 
+							} else {
+								notifyLoginFailed();
 							}
 
 						};
 
 						ajax.request('POST', cgi, dataResponse, mime, callbackToken, true);
+					} else {
+						notifyLoginFailed();
 					}
 
+				} else {
+					notifyLoginFailed();
 				}
 
 			};
@@ -3228,6 +3281,7 @@ function UI() {
 	 * Fetch a list of map tiles concurrently and invoke callback on each change.
 	 */
 	this.fetchTiles = function(token, tileIds, callback) {
+		const cvs = document.getElementById('map_canvas');
 
 		/*
 		 * Internal callback invoked by fetchTile(...).
@@ -3235,7 +3289,15 @@ function UI() {
 		const internalCallback = function(tileDescriptor, img) {
 			tileDescriptor.imgData = img;
 			tileDescriptor.fetched = true;
-			callback(tileIds);
+			const currentTiles = storage.get(cvs, 'osmTiles');
+
+			/*
+			 * Only redraw tiles if tile set is still current.
+			 */
+			if (tileIds === currentTiles) {
+				callback(tileIds);
+			}
+
 		};
 
 		/*
@@ -3254,6 +3316,34 @@ function UI() {
 
 		}
 
+	};
+
+	/*
+	 * Updates the coordinate and zoom fields in the right sidebar.
+	 */
+	this.updateCoordinateDisplay = function(xpos, ypos, zoom) {
+		/* Earth circumference at the equator. */
+		const circ = 40074;
+		const zoomString = zoom.toString();
+		const northingField = document.getElementById('northing_field');
+		northingField.value = ypos.toFixed(10);
+		const eastingField = document.getElementById('easting_field');
+		eastingField.value = xpos.toFixed(10);
+		const zoomField = document.getElementById('zoom_field');
+		zoomField.value = zoomString;
+		const xposKM = xpos * circ;
+		const yposKM = ypos * circ;
+		const eastingFieldKM = document.getElementById('easting_field_km');
+		eastingFieldKM.value = xposKM.toFixed(3);
+		const northingFieldKM = document.getElementById('northing_field_km');
+		northingFieldKM.value = yposKM.toFixed(3);
+		const longLat = helper.transformCoordinates(xpos, ypos);
+		const longitude = longLat.longitude;
+		const latitude = longLat.latitude;
+		const longitudeField = document.getElementById('longitude_field');
+		longitudeField.value = longitude;
+		const latitudeField = document.getElementById('latitude_field');
+		latitudeField.value = latitude;
 	};
 
 	/*
@@ -3298,6 +3388,21 @@ function UI() {
 			const dx = xoffs + (0.5 * (width - scaledWidth));
 			const dy = yoffs + (0.5 * (height - scaledHeight));
 			ctx.drawImage(img, 0, 0, width, height, dx, dy, scaledWidth, scaledHeight);
+
+			/*
+			 * Calculate and display live coordinates while dragging or zooming.
+			 */
+			if (width > 0) {
+				const fracX = xoffs / width;
+				const fracY = yoffs / width;
+				const zoomFacInv = Math.pow(2.0, -0.2 * zoomLevelRequested);
+				const posX = storage.get(cvs, 'posX');
+				const posY = storage.get(cvs, 'posY');
+				const posXnew = posX - (zoomFacInv * fracX);
+				const posYnew = posY + (zoomFacInv * fracY);
+				this.updateCoordinateDisplay(posXnew, posYnew, zoomLevelRequested);
+			}
+
 		}
 
 	};
@@ -3320,25 +3425,7 @@ function UI() {
 		rq.append('ypos', yposString);
 		const zoomString = zoom.toString();
 		rq.append('zoom', zoomString);
-		const northingField = document.getElementById('northing_field');
-		northingField.value = ypos.toFixed(10);
-		const eastingField = document.getElementById('easting_field');
-		eastingField.value = xpos.toFixed(10);
-		const zoomField = document.getElementById('zoom_field');
-		zoomField.value = zoomString;
-		const xposKM = xpos * circ;
-		const yposKM = ypos * circ;
-		const eastingFieldKM = document.getElementById('easting_field_km');
-		eastingFieldKM.value = xposKM.toFixed(3);
-		const northingFieldKM = document.getElementById('northing_field_km');
-		northingFieldKM.value = yposKM.toFixed(3);
-		const longLat = helper.transformCoordinates(xpos, ypos);
-		const longitude = longLat.longitude;
-		const latitude = longLat.latitude;
-		const longitudeField = document.getElementById('longitude_field');
-		longitudeField.value = longitude;
-		const latitudeField = document.getElementById('latitude_field');
-		latitudeField.value = latitude;
+		this.updateCoordinateDisplay(xpos, ypos, zoom);
 
 		/*
 		 * Use min-time.
@@ -4127,6 +4214,35 @@ function Handler() {
 	};
 
 	/*
+	 * Toggle the crosshair overlay on or off.
+	 */
+	this.toggleCrosshair = function(elem) {
+		const cvs = document.getElementById('map_canvas');
+		const valueOld = storage.get(cvs, 'crosshairEnabled');
+		const valueNew = !valueOld;
+		storage.put(cvs, 'crosshairEnabled', valueNew);
+		elem.classList.toggle('buttonactive', valueNew);
+		const crosshair = document.getElementById('map_crosshair');
+
+		/*
+		 * Check that we got a crosshair element.
+		 */
+		if (crosshair != null) {
+
+			/*
+			 * Show or hide crosshair.
+			 */
+			if (valueNew === true) {
+				crosshair.style.display = 'block';
+			} else {
+				crosshair.style.display = 'none';
+			}
+
+		}
+
+	};
+
+	/*
 	 * This is called when the user clicks on the 'Logout' button.
 	 */
 	this.logout = function() {
@@ -4213,6 +4329,7 @@ function Handler() {
 		storage.put(cvs, 'liveEnabled', false);
 		storage.put(cvs, 'liveSensors', null);
 		storage.put(cvs, 'liveTimer', null);
+		storage.put(cvs, 'crosshairEnabled', true);
 		storage.put(cvs, 'selectedSensorId', null);
 		cvs.addEventListener('mousedown', self.mouseDown);
 		cvs.addEventListener('mouseup', self.mouseUp);
