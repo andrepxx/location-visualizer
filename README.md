@@ -60,7 +60,7 @@ Default paths or file storage locations:
 
 - Configuration data: `config/config.json`
 - TLS keys: `keys/private.pem` and `keys/public.pem`
-- Web ressources / scripts (*): `webroot/`
+- Web resources / scripts (*): `webroot/`
 - User account data: `data/userdb.json`
 - Location data: `data/locations.geodb`
 - Activity data: `data/activitydb.json`
