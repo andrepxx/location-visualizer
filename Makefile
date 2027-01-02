@@ -1,13 +1,22 @@
 GCFLAGS_DEBUG := 'all=-N -l'
 LDFLAGS_RELEASE := 'all=-w -s'
+PACKAGE_BIN := config doc keys webroot locviz
 
 all: locviz locviz-debug
 
-.PHONY: clean fmt keys
+.PHONY: clean fmt
 
 clean:
 	rm -rf dist/
 	rm -f locviz locviz-debug
+
+dist: config data doc keys webroot locviz
+	mkdir dist
+	mkdir dist/location-visualizer
+	cp -r $(PACKAGE_BIN) dist/location-visualizer/
+	mkdir dist/location-visualizer/data
+	cp data/template/* dist/location-visualizer/data/
+	cd dist/ && tar cvzf location-visualizer-vX.X.X.tar.gz --exclude=".[^/]*" location-visualizer && cd ../
 
 locviz:
 	go build -o locviz -ldflags $(LDFLAGS_RELEASE)

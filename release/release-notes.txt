@@ -1,0 +1,660 @@
+=== RELEASE: v1.0.0 ===
+**Release date:** 2020-06-22
+
+**Changes:**
+- **Feature:** Implement initial OpenStreetMaps integration.
+- **Feature:** Add facility to filter data points by time stamp.
+- **Feature:** Add support for different color mappings and point spreading.
+- **Feature:** Implement user and session management.
+- **Feature:** Implement limits on concurrent rendering processes.
+- **UI:** Optimize performance when using map tiles by fetching individual tiles from server and assembling them with data overlay on the client side.
+- **UI:** Display meta-data (coordinates and zoom level) for the current map view.
+- **UI:** Turn map intensity into dropdown with further optimizations and controls for map background intensity.
+- **Fix:** Fix potential race condition in session management.
+- **Docs:** Update README with more details on how to integrate with map services.
+- **Internal:** Exploit much more concurrency to significantly improve visualization performance.
+- **Internal:** Update web server binding and disable logging.
+- **Internal:** Trim all JavaScript code via `make fmt`.
+- **Internal:** Make JavaScript code ECMAScript 2015 compliant (replace `var` with `const`/`let`, improve type safety, remove unused calculations).
+
+=== RELEASE: v1.1.0 ===
+**Release date:** 2022-08-28
+
+**Changes:**
+- **Feature:** Add facility to store activity data.
+- **Feature:** Calculate statistics over activity data.
+- **Feature:** Support the new GeoJSON timestamp format (RFC3339) used by Google Location History, replacing the previous milliseconds-since-epoch format.
+- **Feature:** Add configuration option to disable TLS on the web server for reverse-proxy deployments.
+- **API:** Support partial content serving and range requests on the web server.
+- **Fix:** Prevent leaking file descriptors in the web server.
+- **Fix:** Fix index out of bounds exception when handling activity metadata.
+- **Fix:** Allow for "sloppy" dates and fix potential infinite loop in metadata handling.
+- **Fix:** Make timestamp parsing case-insensitive for greater tolerance.
+- **Fix:** Fix error in session handling concerning timed-out sessions.
+- **Fix:** Fix a variable name in the tile handler.
+- **Docs:** Update documentation to reflect the new GeoJSON timestamp format and batched location handling.
+- **Internal:** Project and filter locations in batches instead of individually for optimized location handling.
+- **Internal:** Replace deprecated `io/ioutil` calls with `io` and `os` package equivalents.
+- **Internal:** Make application modules-aware.
+- **Internal:** Update to latest version of sydney graphics.
+
+=== RELEASE: v1.2.1 ===
+**Release date:** 2022-12-31
+
+**Changes:**
+- **Feature:** Implement local data storage in GeoDB file format with import from GeoJSON and export to CSV via the web interface.
+- **Feature:** Implement JSON export for location data, structured to allow reimport.
+- **Fix:** Fix error causing binary GeoDB exports to be corrupted due to an unupdated offset during download.
+- **Docs:** Correct typo in README.md.
+- **Internal:** Update to latest version of sydney graphics.
+
+=== RELEASE: v1.3.0 ===
+**Release date:** 2024-01-24
+
+**Changes:**
+- **Feature:** Add support for GPX import and export alongside existing GeoJSON support.
+- **UI:** Advance focus from username to password field or initiate login on Enter key at the login screen.
+- **UI:** Automatically focus additional UI elements to improve general user experience.
+- **API:** Replace the `import-geojson` API call with a more generic `import-geodata` call.
+- **Fix:** Fix precision loss during CSV export/serialization in the geo database package.
+- **Fix:** Fix erroneous error messages in the geo database package.
+- **Docs:** Update README.md to reflect new GPX support and changes.
+- **Internal:** Reorder imports, placing standard library imports first.
+- **Internal:** Separate common interfaces into a top-level `geo` package shared by GeoJSON and GPX.
+- **Internal:** Generalize `geo/geoutil` to handle both GPX and GeoJSON source data formats.
+
+=== RELEASE: v1.4.0 ===
+**Release date:** 2024-02-14
+
+**Changes:**
+- **Feature:** Provide option to show map with unaltered colors.
+- **UI:** Provide map intensities as percentages.
+- **UI:** Automatically focus the cursor into the user field when showing the login dialog.
+- **UI:** Remove unneeded elements from client-side DOM to save resources.
+- **API:** Correct file format names: binary format is now called "OpenGeoDB", and the JSON format is renamed to "Records JSON".
+- **Internal:** Move color space conversion from server to client side.
+
+=== RELEASE: v1.4.1 ===
+**Release date:** 2024-02-15
+
+**Changes:**
+- **UI:** Improve map and tile handling.
+- **UI:** Prevent zoom on website.
+
+=== RELEASE: v1.5.0 ===
+**Release date:** 2024-02-19
+
+**Changes:**
+- **Feature:** Implement CSV export of activity data.
+
+=== RELEASE: v1.6.0 ===
+**Release date:** 2024-02-20
+
+**Changes:**
+- **Feature:** Implement deduplication of GeoDB entries.
+- **UI:** Apply minor improvements to UI code.
+
+=== RELEASE: v1.6.1 ===
+**Release date:** 2024-02-21
+
+**Changes:**
+- **Feature:** Remove sorting from the import phase and expose it as a standalone action.
+- **Internal:** Apply minor code improvements.
+
+=== RELEASE: v1.7.0 ===
+**Release date:** 2024-02-27
+
+**Changes:**
+- **Feature:** Add support for import of CSV location data.
+
+=== RELEASE: v1.7.1 ===
+**Release date:** 2024-03-03
+
+**Changes:**
+- **Fix:** Restore JSON as the default import format, reverting an unintended change introduced in v1.7.0.
+
+=== RELEASE: v1.8.0 ===
+**Release date:** 2024-06-19
+
+**Changes:**
+- **Feature:** Implement a tile database replacing the former file-based tile cache, providing deduplication of image data, metadata storage, and last-update tracking for faster tile lookups.
+- **Feature:** Add support for importing and exporting tile data via structured tarballs.
+- **Docs:** Add documentation about data formats.
+- **Docs:** Fix typo in README.md.
+
+=== RELEASE: v1.8.1 ===
+**Release date:** 2024-06-20
+
+**Changes:**
+- **Fix:** Fix bugs in the controller.
+- **Internal:** Remove GOPATH from Makefile and fix typo.
+
+=== RELEASE: v1.8.2 ===
+**Release date:** 2024-06-21
+
+**Changes:**
+- **Fix:** Fix deadlock in controller.
+
+=== RELEASE: v1.8.3 ===
+**Release date:** 2024-07-15
+
+**Changes:**
+- **Feature:** Implement garbage collection mechanism for tile database, invoked using argument `cleanup-tiles`.
+- **Docs:** Update README.md.
+- **Internal:** Prepare `tileutil` for being able to update tiles from server in the future.
+
+=== RELEASE: v1.8.4 ===
+**Release date:** 2024-07-16
+
+**Changes:**
+- **Fix:** Update image database index during cleanup.
+
+=== RELEASE: v1.8.5 ===
+**Release date:** 2024-10-24
+
+**Changes:**
+- **Feature:** Implement sorting of tile index database during cleanup.
+- **Fix:** Improve error handling during sorting of geographical database by handling more out-of-bounds situations.
+
+=== RELEASE: v1.8.6 ===
+**Release date:** 2024-10-27
+
+**Changes:**
+- **Fix:** Fix subtle locking bug in tileutil.
+
+=== RELEASE: v1.9.0 ===
+**Release date:** 2024-11-21
+
+**Changes:**
+- **Feature:** Add support for importing data in OpenGeoDB format.
+- **UI:** Add UI options for selecting OpenGeoDB format during import.
+- **UI:** Update descriptions of existing export formats to match their respective import options.
+- **Docs:** Update README to reflect new OpenGeoDB import support.
+
+=== RELEASE: v1.10.0 ===
+**Release date:** 2024-12-01
+
+**Changes:**
+- **Feature:** Add support for clearing the geographical database using a SHA-512 hash of the OpenGeoDB contents to prevent accidental deletion.
+- **UI:** Update the web interface to allow users to perform the database clear action and provide the required hash value.
+- **Docs:** Update README to document the new database clearing functionality.
+
+=== RELEASE: v1.11.0 ===
+**Release date:** 2025-05-16
+
+**Changes:**
+- **Feature:** Add initial command-line client.
+- **Feature:** Implement mechanism to safely clear geographical database from within web interface and add separate `geodb-clear` permission.
+- **API:** Rename `binary` file format to `opengeodb` for consistent naming.
+- **Fix:** Fix bug in session handling.
+- **Fix:** Fix required Go version.
+- **Internal:** Rework `filter` and `geoutil` modules to make use of new Go features regarding timestamp handling.
+
+=== RELEASE: v1.11.1 ===
+**Release date:** 2025-05-18
+
+**Changes:**
+- **Docs:** Fix documentation in README.md.
+
+=== RELEASE: v1.11.2 ===
+**Release date:** 2025-09-27
+
+**Changes:**
+- **Feature:** Implement data import via CLI client.
+- **Fix:** Apply small fixes and improvements in multipart reader.
+- **Docs:** Update README.md.
+
+=== RELEASE: v1.11.3 ===
+**Release date:** 2025-09-27
+
+**Changes:**
+- **Feature:** Read user agent string from configuration file.
+- **Security:** Implement certificate validation in CLI client.
+- **Internal:** Clean up data structures.
+
+=== RELEASE: v1.12.0 ===
+**Release date:** 2025-10-18
+
+**Changes:**
+- **Feature:** Implement device tokens for easier integration with third-party applications and devices.
+- **API:** Improve web server integration by allowing status codes other than HTTP 200 OK from CGI calls.
+- **Fix:** Correct typo in README.md.
+- **Docs:** Add specification for communication protocol.
+- **Docs:** Update data format documentation to add more context.
+- **Docs:** Update and improve documentation for better clarity and automated tool comprehension.
+- **Docs:** Remove standalone Q&A document and integrate information into README.md.
+- **Docs:** Fix README.md by adding missing 'A:' labels to answers.
+- **Docs:** Improve README by adding clarifications regarding OpenGeoDB format.
+- **Internal:** Remove unused variable from Makefile.
+
+=== RELEASE: v1.13.0 ===
+**Release date:** 2025-10-22
+
+**Changes:**
+- **Feature:** Add support for public-key authentication using RSA-PSS, including storage of RSA public keys in PKCS#1 or PKIX representation in user accounts.
+- **Feature:** Add server-side commands for public-key management.
+- **Feature:** Add CLI client commands for public-key based authentication.
+- **Fix:** Resolve several small bugs and improvements regarding CLI interaction and synchronization/locking.
+- **Docs:** Update data format and OpenGeoDB documentation for better clarity.
+- **Docs:** Integrate standalone Q&A document into README.md and improve existing sections.
+
+=== RELEASE: v1.13.1 ===
+**Release date:** 2026-03-06
+
+**Changes:**
+- **Fix:** Fix potential nil dereference in client on PEM decoding.
+- **Docs:** Correct typos and mistakes in README.md and communication protocol specification.
+- **Internal:** Fix inconsistent whitespace and correct a comment.
+
+=== RELEASE: v1.13.2 ===
+**Release date:** 2026-03-08
+
+**Changes:**
+- **Fix:** Fix locking bug when creating user in auth module.
+- **Fix:** Wait on SIGINT or SIGTERM instead of stdin for graceful shutdown.
+- **Internal:** Fix comments in tile server and client implementations.
+
+=== RELEASE: v1.13.3 ===
+**Release date:** 2026-04-22
+
+**Changes:**
+- **Fix:** Fix a few subtle bugs.
+
+=== RELEASE: v1.13.4 ===
+**Release date:** 2026-09-07
+
+**Changes:**
+- **Docs:** Add project logo to README.
+
+=== RELEASE: v1.13.5 ===
+**Release date:** 2026-09-08
+
+**Changes:**
+- **Internal:** Add generator for OpenGraph image.
+- **Internal:** Format logo code.
+
+=== RELEASE: v1.13.6 ===
+**Release date:** 2026-09-25
+
+**Changes:**
+- **Fix:** Improve nil-safety in the `publickey` package.
+- **Fix:** Fix typo in the `session` package.
+- **Fix:** Fix recalculation of device token and incorrect variable shadowing in the `user` package.
+- **Fix:** Fix typo and incorrect error message in the `controller` package.
+- **Fix:** Fix incorrect error message in the `geocsv` package.
+- **Fix:** Fix incorrect state machine constant in the `geodb` package.
+- **Fix:** Fix swapped latitude and longitude field reads in the `opengeodb` package.
+- **Fix:** Improve error handling in the `tileutil` package.
+- **Fix:** Remove unused variable in client-side JavaScript code.
+- **Docs:** Describe client configuration for HTTP POST instead of GET method.
+
+=== RELEASE: v1.14.0 ===
+**Release date:** 2026-10-17
+
+**Changes:**
+- **Feature:** Add "online" user, permission, and key management with a new `admin` permission level for management tasks.
+- **Feature:** Implement admin-related CLI commands for user and key management, extending the controller/client and remote packages.
+- **API:** Add server-side handling for admin commands in the controller package.
+- **Internal:** Factor out common client-server data structures into a new `controller/communication` package.
+- **Docs:** Update README.md to document the new user, permission, and key management functionality.
+
+=== RELEASE: v1.14.1 ===
+**Release date:** 2026-10-17
+
+**Changes:**
+- **Fix:** Fix bugs in online user management.
+
+=== RELEASE: v1.14.2 ===
+**Release date:** 2026-10-17
+
+**Changes:**
+- **Fix:** Fix bugs in online user management.
+
+=== RELEASE: v1.14.3 ===
+**Release date:** 2026-10-17
+
+**Changes:**
+- **Fix:** Fix EOF handling during tile imports from tarball.
+
+=== RELEASE: v1.14.4 ===
+**Release date:** 2026-10-17
+
+**Changes:**
+- **Fix:** Prevent application from starting when loading activity data fails, avoiding accidental overwrites of unparsed data and enabling safer future modifications to the activity data file format.
+
+=== RELEASE: v1.14.5 ===
+**Release date:** 2026-10-18
+
+**Changes:**
+- **Fix:** Improve certificate handling in CLI client.
+
+=== RELEASE: v1.14.6 ===
+**Release date:** 2026-10-18
+
+**Changes:**
+- **Internal:** Remove non-existing `test` target from Makefile.
+
+=== RELEASE: v1.14.7 ===
+**Release date:** 2026-10-23
+
+**Changes:**
+- **Docs:** Add documentation for the `admin-show-public-key[-pk]` command to README.md.
+
+=== RELEASE: v1.14.8 ===
+**Release date:** 2026-10-24
+
+**Changes:**
+- **UI:** Improve JavaScript UI handling.
+
+=== RELEASE: v1.14.9 ===
+**Release date:** 2026-10-28
+
+**Changes:**
+- **Docs:** Improve documentation.
+
+=== RELEASE: v1.14.10 ===
+**Release date:** 2026-10-28
+
+**Changes:**
+- **Docs:** Add config file path to README.md.
+
+=== RELEASE: v1.14.11 ===
+**Release date:** 2026-10-28
+
+**Changes:**
+- **Fix:** Resolve UI issue regarding inertness upon activity import.
+
+=== RELEASE: v1.14.12 ===
+**Release date:** 2026-10-29
+
+**Changes:**
+- **Docs:** Improve communications protocol documentation.
+- **Docs:** Improve data format documentation.
+
+=== RELEASE: v1.14.13 ===
+**Release date:** 2026-10-31
+
+**Changes:**
+- **Fix:** Correct variable naming in the controller package.
+- **Fix:** Fix resource closing and response parsing in the remote package.
+- **Fix:** Fix file descriptor handling in the webserver package.
+
+=== RELEASE: v1.14.14 ===
+**Release date:** 2026-11-04
+
+**Changes:**
+- **Fix:** Improve control flow, parsing, and error handling in the controller, especially during activity group insertions and edits.
+- **Fix:** Fix comments and error messages in the controller.
+
+=== RELEASE: v1.15.0 ===
+**Release date:** 2026-11-22
+
+**Changes:**
+- **Feature:** Add live sensor position reporting, including a new `live` package for data structures, position manager in the controller, and automatic position updates on coordinate submission.
+- **Feature:** Add `get-live-position` handler to expose most recent sensor positions to clients.
+- **UI:** Display most recent sensor positions in a dialog with textual representation.
+- **API:** Add `get-live-position` permission to allow users to obtain live positions.
+- **Docs:** Update documentation to reflect live sensor position functionality.
+
+=== RELEASE: v1.15.1 ===
+**Release date:** 2026-11-23
+
+**Changes:**
+- **Feature:** Implement display of live sensor positions on the map.
+
+=== RELEASE: v1.15.2 ===
+**Release date:** 2026-11-24
+
+**Changes:**
+- **UI:** Change live position timestamp format to always display millisecond precision with exactly three decimal places.
+
+=== RELEASE: v1.15.3 ===
+**Release date:** 2026-11-25
+
+**Changes:**
+- **Fix:** Make geographical database deduplication more reliable.
+- **Internal:** Normalize whitespace in `locviz.js`.
+
+=== RELEASE: v1.15.4 ===
+**Release date:** 2026-11-27
+
+**Changes:**
+- **Fix:** Fail on errors during position manager initialization.
+
+=== RELEASE: v1.15.5 ===
+**Release date:** 2026-11-27
+
+**Changes:**
+- **UI:** Improve usability of visualization on mobile devices.
+
+=== RELEASE: v1.15.6 ===
+**Release date:** 2026-11-27
+
+**Changes:**
+- **Fix:** Prevent inconsistent renders by locking the geo database during rendering, ensuring concurrent write operations do not interfere with read operations.
+
+=== RELEASE: v1.15.7 ===
+**Release date:** 2026-11-27
+
+**Changes:**
+- **Fix:** Fix file descriptor leaks in client and controller.
+- **Fix:** Fix index parsing in `remove-public-key` and `show-public-key` CLI commands to use decimal base instead of hexadecimal.
+- **Fix:** Fix logical operator in frontend code.
+- **Fix:** Improve locking behaviour in frontend code.
+
+=== RELEASE: v1.15.8 ===
+**Release date:** 2026-11-27
+
+**Changes:**
+- **UI:** Improve UI code, especially for mobile devices.
+
+=== RELEASE: v1.15.9 ===
+**Release date:** 2026-11-28
+
+**Changes:**
+- **Fix:** Prevent live marker updates from interrupting mouse or touch gestures.
+
+=== RELEASE: v1.15.10 ===
+**Release date:** 2026-11-28
+
+**Changes:**
+- **Fix:** Replace DataURL with OffscreenCanvas to improve performance and avoid a data race.
+
+=== RELEASE: v1.15.11 ===
+**Release date:** 2026-11-28
+
+**Changes:**
+- **UI:** Correct DOM manipulation during activity display.
+- **UI:** Reset more state during logout.
+- **Fix:** Correct CSS style selectors.
+- **Internal:** Attach GeoDB event listeners during initialization.
+- **Internal:** Ensure consistent termination of function assignments.
+- **Internal:** Remove redundant state transitions during Ajax request processing.
+
+=== RELEASE: v1.15.12 ===
+**Release date:** 2026-11-29
+
+**Changes:**
+- **Docs:** Add section about `systemd` integration to README.md.
+
+=== RELEASE: v1.15.13 ===
+**Release date:** 2026-12-01
+
+**Changes:**
+- **UI:** Prevent on-screen keyboard from changing viewport size on mobile devices.
+
+=== RELEASE: v1.15.14 ===
+**Release date:** 2026-12-01
+
+**Changes:**
+- **UI:** Increase the hit radius for the sidebar tab to improve usability on touch devices and desktop.
+
+=== RELEASE: v1.15.15 ===
+**Release date:** 2026-12-05
+
+**Changes:**
+- **Docs:** Add screenshots to the project and to README.md.
+
+=== RELEASE: v1.15.16 ===
+**Release date:** 2026-12-05
+
+**Changes:**
+- **Docs:** Move descriptions above screenshots in README.md.
+
+=== RELEASE: v1.15.17 ===
+**Release date:** 2026-12-05
+
+**Changes:**
+- **Docs:** Fix minor mistakes in the documentation.
+
+=== RELEASE: v1.15.18 ===
+**Release date:** 2026-12-07
+
+**Changes:**
+- **Docs:** Fix minor mistakes in the documentation.
+
+=== RELEASE: v1.15.19 ===
+**Release date:** 2026-12-07
+
+**Changes:**
+- **Docs:** Fix minor mistakes in the documentation.
+
+=== RELEASE: v1.16.0 ===
+**Release date:** 2026-12-23
+
+**Changes:**
+- **Feature:** Enhance online user and permissions management with new administrative operations for creating and removing users, credentials, and keys, and changing a user's permissions.
+- **Feature:** Enable sessions to be invalidated by user or name upon credential changes.
+- **Feature:** Allow passwords to be removed from a user account, disabling password-based login.
+- **API:** Replace `clear-password` (setting an empty password) operation with `remove-password` (removing password information, disabling password-based login) operation in controller and CLI.
+- **Security:** Assign a random salt to newly-created users even without a password hash to prevent information leakage.
+- **Security:** Implement safeguards preventing administrative users from revoking their own `admin` permission or removing their last credential.
+- **Fix:** Improve error messages and stdout/stderr handling in client/controller.
+- **Docs:** Update README to reflect newly introduced operations.
+- **Internal:** Introduce new constants for decimal and hexadecimal base in controller.
+- **Internal:** Correct naming of administrative handler functions in controller.
+
+=== RELEASE: v1.16.1 ===
+**Release date:** 2026-12-25
+
+**Changes:**
+- **Docs:** Add new tutorials document and update README.md.
+
+=== RELEASE: v1.16.2 ===
+**Release date:** 2026-12-26
+
+**Changes:**
+- **Feature:** Allow servers without static file serving by configuring an empty path for `webroot`.
+- **Fix:** Handle graceful shutdown correctly.
+- **Internal:** Allow concurrent method invocation on the server.
+
+=== RELEASE: v1.16.3 ===
+**Release date:** 2026-12-26
+
+**Changes:**
+- **Fix:** Correct map scroll behaviour by adjusting for newer browser APIs that fire on every pixel scrolled instead of every notch, preventing excessively fast zoom.
+
+=== RELEASE: v1.17.0 ===
+**Release date:** 2026-12-26
+
+**Changes:**
+- **Feature:** Add Prometheus integration for metrics collection and monitoring.
+
+=== RELEASE: v1.17.1 ===
+**Release date:** 2026-12-26
+
+**Changes:**
+- **Docs:** Fix typos in documentation.
+
+=== RELEASE: v1.17.2 ===
+**Release date:** 2026-12-27
+
+**Changes:**
+- **Internal:** Fix comment.
+
+=== RELEASE: v1.17.3 ===
+**Release date:** 2026-12-27
+
+**Changes:**
+- **API:** Include statistics from tile, location, and activity databases in Prometheus metrics.
+- **API:** Include web server statistics in Prometheus metrics, covering total requests, in-flight file and API requests, and redirects.
+- **Internal:** Extend database interfaces to enable observability.
+
+=== RELEASE: v1.17.4 ===
+**Release date:** 2026-12-27
+
+**Changes:**
+- **API:** Add metric for total requests served.
+
+=== RELEASE: v1.17.5 ===
+**Release date:** 2026-12-27
+
+**Changes:**
+- **API:** Include Prometheus port in the default configuration.
+
+=== RELEASE: v1.17.6 ===
+**Release date:** 2026-12-28
+
+**Changes:**
+- **Fix:** Fix subtle bug during tile database cleanup that could leave file size and write pointer in an inconsistent state after evicting images.
+
+=== RELEASE: v1.17.7 ===
+**Release date:** 2026-12-28
+
+**Changes:**
+- **Internal:** Fix comment in TileDB implementation.
+
+=== RELEASE: v1.18.0 ===
+**Release date:** 2026-12-29
+
+**Changes:**
+- **Feature:** Implement tile cache size bound with automatic eviction, disabled by default and requiring explicit configuration to enable.
+- **Docs:** Update README.md to document the tile cache eviction feature.
+
+=== RELEASE: v1.18.1 ===
+**Release date:** 2026-12-29
+
+**Changes:**
+- **API:** Add size of activity and user database to metrics.
+
+=== RELEASE: v1.18.2 ===
+**Release date:** 2026-12-29
+
+**Changes:**
+- **UI:** Improve login screen visuals.
+
+=== RELEASE: v1.18.3 ===
+**Release date:** 2026-12-29
+
+**Changes:**
+- **Fix:** Improve nil-safety of the Prometheus metrics handler.
+
+=== RELEASE: v1.18.4 ===
+**Release date:** 2026-12-30
+
+**Changes:**
+- **UI:** Add optional crosshair in the middle of the map view for accurate selection.
+- **UI:** Update coordinates in sidebar during map drags, not just after drag finishes.
+- **UI:** Improve UI event handling to reduce jerkiness, especially with sensor updates happening concurrently with user interactions.
+- **UI:** Flash login screen animation in red upon login failure for improved feedback to user.
+- **Internal:** Improve general UI code structure.
+
+=== RELEASE: v1.18.5 ===
+**Release date:** 2026-12-31
+
+**Changes:**
+- **Docs:** Update documentation.
+
+=== RELEASE: v1.18.6 ===
+**Release date:** 2027-01-01
+
+**Changes:**
+- **Docs:** Fix typo in README.md.
+
+
+=== RELEASE: v1.18.7 ===
+**Release date:** 2027-01-02
+
+**Changes:**
+- **Internal:** Add a release subdirectory with scripts to generate release notes, changelogs, and publish GitHub releases.
+- **Internal:** Add a "dist" target to the Makefile for creating binary distribution packages.
